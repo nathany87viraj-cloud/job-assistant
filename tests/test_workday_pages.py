@@ -39,7 +39,9 @@ def test_my_experience(page):
     edu = page.evaluate("""() => { const e = document.querySelector('[data-automation-id=education-1]');
         return [e.querySelector('[data-automation-id=school]').value,
                 ...[...e.querySelectorAll('[data-automation-id=dateSectionYear-input]')].map(i => i.value)]; }""")
-    assert edu == ["Indiana University Bloomington", "2023", "2027"]
+    assert edu == ["Indiana University Bloomington", "2023", "2027"]       # even with Workday's overlay
+    proctor = [r for r in rows if r[0] == "Accounting Proctor"]
+    assert proctor == [["Accounting Proctor", "2025", "02"]]                 # wrong date corrected, no duplicate
     assert not any(n.startswith("?") for n in notes), notes
 
 

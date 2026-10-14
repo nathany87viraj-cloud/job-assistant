@@ -14,8 +14,8 @@
     <div data-automation-id="formField-field-of-study"><label>Field of Study</label>
       <input role="combobox" oninput="search(this, ['Finance','Financial Engineering','Accounting'])"><span class="pill"></span></div>
     <label>Overall Result (GPA) <input data-automation-id="gpa"></label>
-    <div data-automation-id="formField-firstYearAttended"><input data-automation-id="dateSectionYear-input"></div>
-    <div data-automation-id="formField-lastYearAttended"><input data-automation-id="dateSectionYear-input"></div>
+    <div data-automation-id="formField-firstYearAttended" style="position:relative"><input data-automation-id="dateSectionYear-input"><div style="position:absolute;inset:0;background:#fff">YYYY</div></div>
+    <div data-automation-id="formField-lastYearAttended" style="position:relative"><input data-automation-id="dateSectionYear-input"><div style="position:absolute;inset:0;background:#fff">YYYY</div></div>
   </div>
 </div>
 <ul id="list" role="listbox"></ul>
@@ -37,6 +37,7 @@ function addJob(t,c,l,m,y){ const f=document.getElementById('job').content.clone
 addJob('', 'IU Recreational Sports', 'Bloomington', '08', '2025');            // Evaluator, title dropped
 addJob('Head Supervisor', 'IU Recreational Sports', 'Bloomington', '01', '2025'); // listed second
 addJob('BUSINESS ANALYST INTERN', 'NETBULK PTE, LTD', 'Singapore', '06', '2025');
+addJob('Accounting Proctor', 'Kelley School of Business', 'Bloomington', '08', '2024');   // wrong date
 function openList(btn, opts){ const ul=document.getElementById('list'); ul.innerHTML='';
   for(const o of opts){ const li=document.createElement('li'); li.setAttribute('role','option'); li.innerText=o;
     li.onclick=()=>{btn.innerText=o; ul.innerHTML='';}; ul.appendChild(li);} }

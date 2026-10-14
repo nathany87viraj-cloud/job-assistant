@@ -130,16 +130,41 @@ def _set_text(loc, value: str) -> bool:
     return _value(loc.first) == value
 
 
+class DateNotSet(Exception):
+    """A date box that couldn't be set to the profile's value."""
+
+
+def _same(cur: str, value) -> bool:
+    return cur.lstrip("0") == str(value).lstrip("0") and cur != ""
+
+
 def _set_date_part(page, loc, value) -> bool:
+    """Set a Workday month/year box and READ IT BACK. True = changed, False = already right.
+    Raises DateNotSet if it still doesn't match (Workday draws these boxes over a hidden input,
+    so a plain click can silently miss)."""
     if not loc.count() or value is None:
         return False
+    el = loc.first
     want = f"{value:02d}" if value < 100 else str(value)
-    if _value(loc.first).lstrip("0") == str(value):
+    if _same(_value(el), value):
         return False
-    loc.first.click(timeout=4000)
-    page.keyboard.press("Meta+A")
-    page.keyboard.type(want, delay=40)
-    return True
+    for attempt in range(3):
+        try:
+            if attempt == 0:
+                el.click(timeout=3000)
+            elif attempt == 1:
+                el.click(timeout=3000, force=True)          # click through the overlay
+            else:
+                el.focus()
+            page.keyboard.press("Meta+A")
+            page.keyboard.type(want, delay=40)
+            page.keyboard.press("Tab")
+            page.wait_for_timeout(300)
+        except Exception:
+            continue
+        if _same(_value(el), value):
+            return True
+    raise DateNotSet(want)
 
 
 def _panel(page, attr, pid):
@@ -164,19 +189,19 @@ def _fill_job(page, panel, job) -> list[str]:
             page.wait_for_timeout(400)
     except Exception:
         pass
-    try:
-        if start:
-            if _set_date_part(page, panel.locator(WX["start_m"]), start[0]):
-                changed.append("start month")
-            if _set_date_part(page, panel.locator(WX["start_y"]), start[1]):
-                changed.append("start year")
-        if end and not current:
-            if _set_date_part(page, panel.locator(WX["end_m"]), end[0]):
-                changed.append("end month")
-            if _set_date_part(page, panel.locator(WX["end_y"]), end[1]):
-                changed.append("end year")
-    except Exception:
-        pass
+    parts = []
+    if start:
+        parts += [("start month", WX["start_m"], start[0]), ("start year", WX["start_y"], start[1])]
+    if end and not current:
+        parts += [("end month", WX["end_m"], end[0]), ("end year", WX["end_y"], end[1])]
+    for name, sel, val in parts:
+        try:
+            if _set_date_part(page, panel.locator(sel), val):
+                changed.append(name)
+        except DateNotSet as e:
+            changed.append(f"⚠ {name} NOT set — please type {e} yourself")
+        except Exception:
+            changed.append(f"⚠ {name} NOT checked — please verify")
     try:
         desc = panel.locator(WX["desc"])
         bullets = "\n".join(f"• {b}" for b in job.get("bullets", []))
@@ -243,7 +268,8 @@ def fill_experience(page, profile: dict) -> list[str]:
             label = f"{job['title']} — {job['employer']}"
             if ji in assigned:
                 ch = _fill_job(page, _panel(page, attr, assigned[ji]), job)
-                notes.append(f"✓ {label}: " + (f"fixed {', '.join(ch)}" if ch else "already correct"))
+                notes.append(("! " if any("⚠" in c for c in ch) else "✓ ") + f"{label}: " +
+                             (f"fixed {', '.join(ch)}" if ch else "already correct"))
             else:
                 pid = _add_entry(page, "Work Experience", WX["title"], attr)
                 if pid:
@@ -302,14 +328,20 @@ def fill_experience(page, profile: dict) -> list[str]:
             try:
                 if _set_text(pan.locator(ED["gpa"]), str(edu.get("gpa", ""))):
                     ch.append("GPA")
-                s, e, _ = parse_dates(f"{edu.get('start', '')} – {edu.get('graduation', '')}")
-                if s and _set_date_part(page, pan.locator(ED["first_y"]), s[1]):
-                    ch.append("first year")
-                if e and _set_date_part(page, pan.locator(ED["last_y"]), e[1]):
-                    ch.append("last year")
             except Exception:
                 pass
-            notes.append("✓ Education — Indiana University: " + (f"fixed {', '.join(ch)}" if ch else "already correct"))
+            s, e, _ = parse_dates(f"{edu.get('start', '')} – {edu.get('graduation', '')}")
+            for name, sel, val in (("From year", ED["first_y"], s[1] if s else None),
+                                   ("To year", ED["last_y"], e[1] if e else None)):
+                try:
+                    if _set_date_part(page, pan.locator(sel), val):
+                        ch.append(name)
+                except DateNotSet as err:
+                    ch.append(f"⚠ {name} NOT set — please type {err} yourself")
+                except Exception:
+                    ch.append(f"⚠ {name} NOT checked — please verify")
+            notes.append(("! " if any("⚠" in c for c in ch) else "✓ ") + "Education — Indiana University: " +
+                         (f"fixed {', '.join(ch)}" if ch else "already correct"))
         else:
             notes.append("? Couldn't find or add the Education entry — please fill Indiana University yourself")
     return notes
