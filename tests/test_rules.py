@@ -248,3 +248,13 @@ def test_inr_salary_formats():
         assert a.answer_for("Expected CTC (LPA)", "text").value == f"{lakhs} LPA"
         assert a.answer_for("What are your salary expectations?", "textarea").value.startswith("Around ₹" + f"{inr / 100000:g}" + " lakh")
     assert a.answer_for("Current CTC", "text") is None
+
+
+def test_graduation_questions():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    a = Answerer(profile, {"country": "UK"}, "Workday")
+    assert a.answer_for("Please select your graduation month.*", "dropdown").value == profile["education"][0]["graduation"].split()[0]
+    assert a.answer_for("I am applying for a Full-time Graduate position and I have graduated or I am in my final year",
+                        "dropdown").value == "Yes"
+    assert a.answer_for("Are you in your penultimate year of study?*", "dropdown") is None

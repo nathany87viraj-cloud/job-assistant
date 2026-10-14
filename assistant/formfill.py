@@ -339,7 +339,7 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
         if ans == SKIP_CONSENT or kind == "checkbox":
             if ans == SKIP_CONSENT:
                 report.consent.append(label)
-            elif label not in done_groups:
+            elif label not in done_groups and re.search(r"\s", label):     # skip junk ids like "qnxkh"
                 done_groups.add(label)
                 report.unsure.append((f"Tick-boxes: {label}", f["required"] or "*" in label))
             continue
