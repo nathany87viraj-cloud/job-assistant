@@ -137,7 +137,7 @@ It goes through every job with **Status = Prepared**, earliest deadline first, i
 5. **Dropdowns are read back after choosing.** A field only counts as "filled" if the choice actually shows on screen.
 6. **Always left for you:** demographic (EEO) questions, terms and consent boxes, CAPTCHAs, and anything it isn't sure about. These are listed in the terminal.
 7. **Workday (multi-page):** it goes step by step and clicks **Save and Continue** between pages. It pauses on:
-   - **My Experience**, so you can check what Workday read from your resume;
+   - **My Experience**: it first makes Work Experience and Education match your profile. It fixes entries Workday read wrongly, adds missing ones, and flags (never deletes) entries that aren't in your profile. Then it pauses for you to review;
    - **Voluntary Disclosures / Self-Identify**, which are yours to answer;
    - any page with errors or required fields it couldn't fill.
 8. **It stops before the final Submit.** It's built to refuse to click any Submit / Send / Finish button. You review everything and click Submit yourself.
