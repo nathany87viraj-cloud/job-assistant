@@ -329,9 +329,17 @@ def apply(only: str | None = None):
     paths.BROWSER_PROFILE.mkdir(exist_ok=True)
     submitted = 0
     with sync_playwright() as pw:
-        ctx = pw.chromium.launch_persistent_context(
-            str(paths.BROWSER_PROFILE), channel="chrome", headless=False, no_viewport=True,
-            args=["--start-maximized"], accept_downloads=False)
+        try:
+            ctx = pw.chromium.launch_persistent_context(
+                str(paths.BROWSER_PROFILE), channel="chrome", headless=False, no_viewport=True,
+                args=["--start-maximized"], accept_downloads=False)
+        except Exception as e:
+            if re.search(r"SingletonLock|ProcessSingleton|profile directory", str(e)):
+                console.print("\n[bold yellow]Another `apply` (or its Chrome window) is still open.[/] Only one can use "
+                              "your saved logins at a time.\n  → In that other terminal type [bold]q[/] and press Enter "
+                              "(then Enter again to close its Chrome), and run this command again.")
+                return
+            raise
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         try:
             for i, row in enumerate(rows, 1):
