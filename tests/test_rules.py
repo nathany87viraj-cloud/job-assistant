@@ -174,3 +174,12 @@ def test_voluntary_disclosures():
     p2 = copy.deepcopy(profile); p2["voluntary_disclosures"] = {}
     assert Answerer(p2, {"country": "USA"}, "Workday").answer_for("Gender") == SKIP_EEO
     assert a.answer_for("Sexual orientation") == SKIP_EEO
+
+
+def test_experience_dates_and_matching():
+    from assistant.workday_experience import _similar, parse_dates
+    assert parse_dates("Aug 2025 – Present") == ((8, 2025), None, True)
+    assert parse_dates("June 2025 – July 2025") == ((6, 2025), (7, 2025), False)
+    assert parse_dates("Jun 2022 – Jul 2022") == ((6, 2022), (7, 2022), False)
+    assert _similar("NETBULK PTE, LTD", "NetBulk PTE, LTD") > 0.9
+    assert _similar("Bloomington, IN", "IU Recreational Sports") < 0.6

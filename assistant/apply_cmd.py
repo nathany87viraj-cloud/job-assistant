@@ -17,6 +17,7 @@ from .answers import Answerer
 from .formfill import (FillReport, decline_cookies, fill_page, has_captcha, has_password_field, safe_click,
                        wait_for_login_or_form)
 from .tracker import Tracker, backup, to_date
+from .workday_experience import fill_experience
 
 console = Console()
 
@@ -188,6 +189,15 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
             total.reached_review = True
             return total                            # Review page — stop here for you
 
+        exp_notes = []
+        if re.search(r"experience", heading, re.I):
+            try:
+                exp_notes = fill_experience(page, answerer.p)
+            except Exception as e:
+                exp_notes = [f"? Couldn't update experience automatically ({type(e).__name__}) — please check it yourself"]
+            for n in exp_notes:
+                color = "green" if n.startswith(("✓", "+")) else "yellow"
+                console.print(f"   [{color}]{n}[/]")
         rep = fill_page(page, answerer, files)
         page.wait_for_timeout(600)
         fill_page(page, answerer, files, rep)
@@ -196,8 +206,8 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
 
         need_you = []
         if re.search(r"experience", heading, re.I) and not reviewed_experience:
-            need_you.append("Check the Work Experience / Education entries Workday read from your resume "
-                            "(compare with profile.yaml), and add anything missing.")
+            need_you.append("Review Work Experience + Education against your resume (I matched them to profile.yaml "
+                            "— see the lines above). Delete any junk entries, and add the LSE course if you want it.")
             reviewed_experience = True
         if re.search(r"voluntary|disclos|self.?identif", heading, re.I) or rep.eeo or rep.consent:
             need_you.append("Answer the demographic questions and tick any terms/consent boxes yourself.")

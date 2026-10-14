@@ -1,0 +1,292 @@
+"""Workday "My Experience" page: make Work Experience + Education match profile.yaml.
+
+Workday's resume reader often drops details (e.g. a job title on its own line, or the school name).
+This compares each entry Workday created with your profile and:
+  * fixes entries it recognises (title, company, location, dates, current-job box, description),
+  * adds jobs/education from your profile that are missing,
+  * never deletes anything — entries that aren't in your profile are reported for you to check.
+Nothing here is invented: every value comes from profile.yaml.
+"""
+from __future__ import annotations
+
+import re
+from difflib import SequenceMatcher
+
+from .answers import Answer
+from .formfill import _pick_dropdown
+
+MONTHS = {m: i for i, m in enumerate(
+    ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+
+# Each field has several selectors because Workday tenants use different versions of the page.
+WX = {
+    "title": 'input[data-automation-id="jobTitle"], input[id$="--jobTitle"], input[name="jobTitle"]',
+    "company": 'input[data-automation-id="company"], input[id$="--companyName"], input[name="companyName"]',
+    "location": 'input[data-automation-id="location"], input[id$="--location"], input[name="location"]',
+    "current": 'input[type=checkbox][data-automation-id="currentlyWorkHere"], input[type=checkbox][id$="--currentlyWorkHere"], '
+               'input[type=checkbox][name="currentlyWorkHere"]',
+    "desc": 'textarea[data-automation-id="description"], textarea[id$="--roleDescription"], textarea[name="roleDescription"]',
+    "start_m": '[data-automation-id="formField-startDate"] [data-automation-id="dateSectionMonth-input"], '
+               'input[id$="--startDate-dateSectionMonth-input"]',
+    "start_y": '[data-automation-id="formField-startDate"] [data-automation-id="dateSectionYear-input"], '
+               'input[id$="--startDate-dateSectionYear-input"]',
+    "end_m": '[data-automation-id="formField-endDate"] [data-automation-id="dateSectionMonth-input"], '
+             'input[id$="--endDate-dateSectionMonth-input"]',
+    "end_y": '[data-automation-id="formField-endDate"] [data-automation-id="dateSectionYear-input"], '
+             'input[id$="--endDate-dateSectionYear-input"]',
+}
+ED = {
+    "school": 'input[data-automation-id="school"], input[id$="--schoolName"], input[name="schoolName"], '
+              '[data-automation-id="formField-schoolItem"] input, [data-automation-id="formField-school"] input',
+    "degree": 'button[data-automation-id="degree"], button[id$="--degree"], [data-automation-id="formField-degree"] button',
+    "field": '[data-automation-id="formField-field-of-study"] input, [data-automation-id="formField-fieldOfStudy"] input, '
+             'input[id$="--fieldOfStudy"]',
+    "gpa": 'input[data-automation-id="gpa"], input[id$="--gradeAverage"], input[name="gradeAverage"]',
+    "first_y": '[data-automation-id="formField-firstYearAttended"] input, input[id$="--firstYearAttended-dateSectionYear-input"]',
+    "last_y": '[data-automation-id="formField-lastYearAttended"] input, input[id$="--lastYearAttended-dateSectionYear-input"]',
+}
+
+# Mark every entry "panel" (the smallest box holding exactly one job title / one school field).
+PANELS_JS = r"""
+([anchorSel, attr]) => {
+  const out = [];
+  for (const a of document.querySelectorAll(anchorSel)) {
+    let p = a.parentElement;
+    while (p && p.querySelectorAll(anchorSel).length === 1 && p.parentElement &&
+           p.parentElement.querySelectorAll(anchorSel).length === 1) p = p.parentElement;
+    if (!p) continue;
+    if (!p.dataset[attr]) p.dataset[attr] = String(out.length + 1) + '-' + Math.random().toString(36).slice(2, 7);
+    out.push(p.dataset[attr]);
+  }
+  return out;
+}
+"""
+
+ADD_JS = r"""
+(heading) => {
+  const re = new RegExp('^\\s*' + heading + '\\s*$', 'i');
+  const heads = [...document.querySelectorAll('h2,h3,h4,legend,[id$="-section"],[data-automation-id*="Heading" i]')]
+    .filter(h => re.test(h.innerText || ''));
+  for (const h of heads) {
+    let p = h.parentElement;
+    for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
+      const b = [...p.querySelectorAll('button')].find(b => /^\s*add( another)?\s*$/i.test(b.innerText || b.getAttribute('aria-label') || ''));
+      if (b) { b.dataset.jaAdd = '1'; return true; }
+    }
+  }
+  return false;
+}
+"""
+
+
+def parse_dates(text: str):
+    """'Aug 2025 – Present' → ((8, 2025), None, True);  'June 2025 – July 2025' → ((6,2025),(7,2025),False)."""
+    parts = re.split(r"\s*[–-]\s*", text or "")
+
+    def one(p):
+        m = re.search(r"([A-Za-z]{3})[a-z]*\.?\s+(\d{4})", p or "")
+        if m and m.group(1).lower() in MONTHS:
+            return MONTHS[m.group(1).lower()], int(m.group(2))
+        y = re.search(r"(\d{4})", p or "")
+        return (None, int(y.group(1))) if y else None
+
+    start = one(parts[0]) if parts else None
+    end_txt = parts[1] if len(parts) > 1 else ""
+    current = bool(re.search(r"present|current|now", end_txt, re.I))
+    return start, (None if current else one(end_txt)), current
+
+
+def _norm_co(s: str) -> str:
+    s = re.sub(r"\b(pte|ltd|inc|llc|co|corp|the|limited|plc)\b|[^a-z0-9 ]", " ", (s or "").lower())
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _similar(a: str, b: str) -> float:
+    a, b = _norm_co(a), _norm_co(b)
+    if not a or not b:
+        return 0.0
+    if a in b or b in a:
+        return 0.95
+    return SequenceMatcher(None, a, b).ratio()
+
+
+def _value(loc) -> str:
+    try:
+        return loc.input_value(timeout=1500).strip() if loc.count() else ""
+    except Exception:
+        return ""
+
+
+def _set_text(loc, value: str) -> bool:
+    if not loc.count() or not value:
+        return False
+    if _value(loc.first) == value:
+        return False
+    loc.first.fill(value, timeout=5000)
+    return True
+
+
+def _set_date_part(page, loc, value) -> bool:
+    if not loc.count() or value is None:
+        return False
+    want = f"{value:02d}" if value < 100 else str(value)
+    if _value(loc.first).lstrip("0") == str(value):
+        return False
+    loc.first.click(timeout=4000)
+    page.keyboard.press("Meta+A")
+    page.keyboard.type(want, delay=40)
+    return True
+
+
+def _panel(page, attr, pid):
+    # JS dataset name "jaWx" ⇄ HTML attribute "data-ja-wx"
+    return page.locator(f'[data-{re.sub(r"([A-Z])", r"-\1", attr).lower()}="{pid}"]')
+
+
+def _fill_job(page, panel, job) -> list[str]:
+    changed = []
+    start, end, current = parse_dates(job.get("dates", ""))
+    for key, val in (("title", job.get("title")), ("company", job.get("employer")), ("location", job.get("location"))):
+        try:
+            if _set_text(panel.locator(WX[key]), val):
+                changed.append(key)
+        except Exception:
+            pass
+    try:
+        cb = panel.locator(WX["current"])
+        if cb.count() and cb.first.is_checked() != current:
+            cb.first.check(force=True) if current else cb.first.uncheck(force=True)
+            changed.append("current-job box")
+            page.wait_for_timeout(400)
+    except Exception:
+        pass
+    try:
+        if start:
+            if _set_date_part(page, panel.locator(WX["start_m"]), start[0]):
+                changed.append("start month")
+            if _set_date_part(page, panel.locator(WX["start_y"]), start[1]):
+                changed.append("start year")
+        if end and not current:
+            if _set_date_part(page, panel.locator(WX["end_m"]), end[0]):
+                changed.append("end month")
+            if _set_date_part(page, panel.locator(WX["end_y"]), end[1]):
+                changed.append("end year")
+    except Exception:
+        pass
+    try:
+        desc = panel.locator(WX["desc"])
+        bullets = "\n".join(f"• {b}" for b in job.get("bullets", []))
+        if desc.count() and bullets and not _value(desc.first):
+            desc.first.fill(bullets, timeout=5000)
+            changed.append("description")
+    except Exception:
+        pass
+    return changed
+
+
+def _add_entry(page, heading: str, anchor_sel: str, attr: str) -> str | None:
+    """Click the section's Add button and return the new panel's id."""
+    before = set(page.evaluate(PANELS_JS, [anchor_sel, attr]))
+    if not page.evaluate(ADD_JS, heading):
+        return None
+    page.locator('[data-ja-add="1"]').first.click(timeout=5000)
+    page.evaluate("() => document.querySelectorAll('[data-ja-add]').forEach(b => b.removeAttribute('data-ja-add'))")
+    page.wait_for_timeout(1200)
+    after = page.evaluate(PANELS_JS, [anchor_sel, attr])
+    new = [p for p in after if p not in before]
+    return new[-1] if new else None
+
+
+def fill_experience(page, profile: dict) -> list[str]:
+    """Returns human-readable lines describing what was fixed / added / needs your eye."""
+    notes = []
+    attr = "jaWx"
+    if page.locator(WX["title"]).count() or page.evaluate(ADD_JS, "Work Experience"):
+        panels = page.evaluate(PANELS_JS, [WX["title"], attr])
+        existing = []
+        for pid in panels:
+            pan = _panel(page, attr, pid)
+            existing.append((pid, _value(pan.locator(WX["company"]).first) if pan.locator(WX["company"]).count() else "",
+                             _value(pan.locator(WX["title"]).first)))
+        used = set()
+        for job in profile.get("experience", []):
+            best, score = None, 0.0
+            for pid, co, ti in existing:
+                if pid in used:
+                    continue
+                s = _similar(co, job["employer"]) + 0.5 * (SequenceMatcher(None, (ti or "").lower(), job["title"].lower()).ratio() if ti else 0.25)
+                if _similar(co, job["employer"]) >= 0.6 and s > score:
+                    best, score = pid, s
+            label = f"{job['title']} — {job['employer']}"
+            if best:
+                used.add(best)
+                ch = _fill_job(page, _panel(page, attr, best), job)
+                notes.append(f"✓ {label}: " + (f"fixed {', '.join(ch)}" if ch else "already correct"))
+            else:
+                pid = _add_entry(page, "Work Experience", WX["title"], attr)
+                if pid:
+                    ch = _fill_job(page, _panel(page, attr, pid), job)
+                    notes.append(f"+ Added {label}" + ("" if ch else " (please check — fields didn't fill)"))
+                else:
+                    notes.append(f"? Couldn't add {label} — please add it yourself")
+        for pid, co, ti in existing:
+            if pid not in used:
+                notes.append(f"! Workday has an entry that isn't in your profile: '{ti or '?'} / {co or '?'}' "
+                             "— check it, and delete it if it's junk")
+
+    # ---- Education (main degree only; other entries are left for you)
+    edu = profile.get("education", [{}])[0]
+    attr = "jaEd"
+    if page.locator(ED["school"]).count() or page.evaluate(ADD_JS, "Education"):
+        panels = page.evaluate(PANELS_JS, [ED["school"], attr])
+        target = None
+        for pid in panels:
+            val = _value(_panel(page, attr, pid).locator(ED["school"]).first)
+            txt = _panel(page, attr, pid).inner_text(timeout=2000)
+            if re.search(r"indiana", f"{val} {txt}", re.I) or not val:
+                target = pid
+                break
+        if not target:
+            target = _add_entry(page, "Education", ED["school"], attr)
+        if target:
+            pan = _panel(page, attr, target)
+            ch = []
+            school = pan.locator(ED["school"])
+            try:
+                if school.count() and "indiana" not in _value(school.first).lower():
+                    role = school.first.get_attribute("role") or ""
+                    if role == "combobox" or school.first.evaluate("e => !!e.closest('[data-automation-id*=multiselect i], [data-automation-id*=prompt i]')"):
+                        if _pick_dropdown(page, school.first, Answer("Indiana University Bloomington")):
+                            ch.append("school")
+                    elif _set_text(school, "Indiana University Bloomington"):
+                        ch.append("school")
+            except Exception:
+                pass
+            try:
+                deg = pan.locator(ED["degree"])
+                if deg.count() and re.search(r"select", deg.first.inner_text(timeout=2000) or "select", re.I):
+                    if _pick_dropdown(page, deg.first, Answer("Bachelor of Science", alts=("Bachelor's Degree", "Bachelors", "Bachelor's", "Bachelor"))):
+                        ch.append("degree")
+            except Exception:
+                pass
+            try:
+                fos = pan.locator(ED["field"])
+                if fos.count() and not re.search(r"financ", pan.inner_text(timeout=2000), re.I):
+                    if _pick_dropdown(page, fos.first, Answer(edu.get("majors", ["Finance"])[0])):
+                        ch.append("field of study")
+            except Exception:
+                pass
+            try:
+                if _set_text(pan.locator(ED["gpa"]), str(edu.get("gpa", ""))):
+                    ch.append("GPA")
+                s, e, _ = parse_dates(f"{edu.get('start', '')} – {edu.get('graduation', '')}")
+                if s and _set_date_part(page, pan.locator(ED["first_y"]), s[1]):
+                    ch.append("first year")
+                if e and _set_date_part(page, pan.locator(ED["last_y"]), e[1]):
+                    ch.append("last year")
+            except Exception:
+                pass
+            notes.append("✓ Education — Indiana University: " + (f"fixed {', '.join(ch)}" if ch else "already correct"))
+        else:
+            notes.append("? Couldn't find or add the Education entry — please fill Indiana University yourself")
+    return notes

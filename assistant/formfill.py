@@ -74,6 +74,7 @@ SCAN_JS = r"""
       required: !!(el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(label)),
       value: (el.tagName === 'BUTTON' ? '' : (el.value || '')), checked: !!el.checked,
       buttonText: el.tagName === 'BUTTON' ? clean(el.innerText) : '',
+      inSection: !!el.closest('[data-ja-wx], [data-ja-ed], [data-automation-id^="workExperience"], [data-automation-id^="education"]'),
       options: el.tagName === 'SELECT' ? [...el.options].map(o => clean(o.text)) : [],
     });
   }
@@ -212,7 +213,8 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
         return False
 
 
-def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None = None) -> FillReport:
+def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None = None,
+              skip_sections: bool = True) -> FillReport:
     """One pass over every visible field on the page. Never overwrites a value that's already there."""
     report = report or FillReport()
     fields = page.evaluate(SCAN_JS)
@@ -220,6 +222,8 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
     for f in fields:
         loc = page.locator(f'[data-ja-id="{f["id"]}"]')
         label = f["label"]
+        if skip_sections and f.get("inSection") and f["type"] != "file":
+            continue            # work-experience / education entries are handled by workday_experience.py
         typ, tag = f["type"], f["tag"]
 
         # ---- file uploads
