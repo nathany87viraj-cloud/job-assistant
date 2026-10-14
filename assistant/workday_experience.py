@@ -13,7 +13,7 @@ import re
 from difflib import SequenceMatcher
 
 from .answers import Answer
-from .formfill import _pick_dropdown
+from .formfill import _pick_dropdown, set_checked
 
 MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -184,11 +184,13 @@ def _fill_job(page, panel, job) -> list[str]:
     try:
         cb = panel.locator(WX["current"])
         if cb.count() and cb.first.is_checked() != current:
-            cb.first.check(force=True) if current else cb.first.uncheck(force=True)
-            changed.append("current-job box")
-            page.wait_for_timeout(400)
+            if set_checked(page, cb.first, current):
+                changed.append("ticked 'I currently work here'" if current else "unticked 'I currently work here'")
+                page.wait_for_timeout(400)               # Workday hides the end date once ticked
+            else:
+                changed.append("⚠ 'I currently work here' NOT " + ("ticked" if current else "unticked") + " — please do it")
     except Exception:
-        pass
+        changed.append("⚠ 'I currently work here' NOT checked — please verify")
     parts = []
     if start:
         parts += [("start month", WX["start_m"], start[0]), ("start year", WX["start_y"], start[1])]

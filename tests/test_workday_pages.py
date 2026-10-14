@@ -43,6 +43,11 @@ def test_my_experience(page):
         return [e.querySelector('[data-automation-id=school]').value,
                 ...[...e.querySelectorAll('[data-automation-id=dateSectionYear-input]')].map(i => i.value)]; }""")
     assert edu == ["Indiana University Bloomington", "2023", "2027"]       # even with Workday's overlay
+    current = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('.panel')].map(p => [
+        p.querySelector('[data-automation-id=jobTitle]').value,
+        p.querySelector('[data-automation-id=currentlyWorkHere]').checked]))""")
+    for job in paths.load_profile()["experience"]:
+        assert current[job["title"]] == ("present" in job["dates"].lower()), (job["title"], current)
     proctor = [r for r in rows if r[0] == "Accounting Proctor"]
     assert proctor == [["Accounting Proctor", "2025", "02"]]                 # wrong date corrected, no duplicate
     assert not any(n.startswith("?") for n in notes), notes
@@ -54,4 +59,5 @@ def test_my_information_menus(page):
     page.goto((FIX / "workday_my_information.html").as_uri())
     fill_page(page, Answerer(paths.load_profile(), {"country": "UK"}, "Workday"), {})
     assert page.locator('[data-automation-id=selectedItem]').all_inner_texts() == ["Wells Fargo Careers Website"]
-    assert page.locator("button").inner_text() == "Mobile"
+    assert page.locator("button").inner_text() == "Mobile"                   # slow-opening list
+    assert page.locator('input[name=candidateIsPreviousWorker][value=false]').is_checked()   # hidden radio → "No"

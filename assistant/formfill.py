@@ -185,6 +185,43 @@ def safe_click(locator, what: str = "") -> bool:
 
 
 # ------------------------------------------------------------------ filling
+def set_checked(page, loc, want: bool = True) -> bool:
+    """Tick/untick a box or choose a radio, then CHECK it took. Workday draws these over hidden inputs,
+    so if clicking the input doesn't register we click its visible label, then the input via JavaScript."""
+    def state():
+        try:
+            return loc.is_checked()
+        except Exception:
+            return None
+    if state() == want:
+        return True
+    for how in ("click", "label", "js"):
+        try:
+            if how == "click":
+                loc.check(timeout=4000, force=True) if want else loc.uncheck(timeout=4000, force=True)
+            elif how == "label":
+                loc.evaluate("e => { const l = (e.labels && e.labels[0]) || e.closest('label') || e.parentElement; l.click(); }")
+            else:
+                loc.evaluate("e => e.click()")
+        except Exception:
+            pass
+        page.wait_for_timeout(300)
+        if state() == want:
+            return True
+    return False
+
+
+def wait_for_options(page, seconds: float = 3.0) -> int:
+    """Dropdown lists open at different speeds on different sites — wait until options appear."""
+    for _ in range(int(seconds / 0.25)):
+        n = page.locator("[role=option]:visible").count()
+        if n:
+            page.wait_for_timeout(250)                # let the rest of the list render
+            return page.locator("[role=option]:visible").count()
+        page.wait_for_timeout(250)
+    return 0
+
+
 def _is_workday_prompt(loc) -> bool:
     try:
         return bool(loc.evaluate("e => !!e.closest('[data-automation-id=\"multiselectInputContainer\"], "
@@ -219,12 +256,13 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
             queries = [""]
         for q in dict.fromkeys(queries):
             loc.click(timeout=5000)
-            page.wait_for_timeout(400)
             if tag == "INPUT":
+                page.wait_for_timeout(300)
                 loc.fill("")
                 if q:
                     loc.type(q, delay=25)
-                page.wait_for_timeout(1800)          # async search boxes (school, city) need a moment
+                page.wait_for_timeout(600)
+            wait_for_options(page, 3.0 if tag == "INPUT" else 2.5)     # async lists need a moment
             opts = page.locator("[role=option]:visible")
             texts = [t.strip() for t in opts.all_inner_texts()][:300]
             choice = pick_option(texts, answer) if texts else None
@@ -360,7 +398,7 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
                 choice = pick_option(own, ans)
                 ok = choice is not None
                 if ok:
-                    radios.nth(own.index(choice)).check(timeout=5000, force=True)
+                    ok = set_checked(page, radios.nth(own.index(choice)), True)
             elif kind == "dropdown":
                 ok = _pick_dropdown(page, loc, ans)
             if ok:

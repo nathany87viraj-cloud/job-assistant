@@ -3,7 +3,11 @@
 <div data-automation-id="multiselectInputContainer"><div class="pills"></div>
   <input data-automation-id="searchBox" aria-labelledby="h" onclick="top1()" oninput="top1()"></div>
 <div data-automation-id="formField-phoneType"><label id="pt">Phone Device Type*</label>
-  <button aria-haspopup="listbox" aria-labelledby="pt" onclick="list(this,['Landline','Mobile','Fax'])">Landline</button></div>
+  <button aria-haspopup="listbox" aria-labelledby="pt" onclick="setTimeout(()=>list(this,['Landline','Mobile','Fax']),1200)">Landline</button></div>
+<fieldset><legend>Have you ever worked for PwC, one of our current brands, or any of our predecessor firms?*</legend>
+  <label style="position:relative"><input type="radio" name="candidateIsPreviousWorker" value="true" style="opacity:0;position:absolute">Yes</label>
+  <label style="position:relative"><input type="radio" name="candidateIsPreviousWorker" value="false" style="opacity:0;position:absolute">No</label>
+</fieldset>
 <ul id="l"></ul>
 <script>
 const box=document.querySelector('[data-automation-id=searchBox]');
