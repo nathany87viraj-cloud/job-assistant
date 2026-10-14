@@ -46,6 +46,35 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[*✱:?()|]", " ", s or "")).strip().lower()
 
 
+def learned_path():
+    from . import paths
+    return paths.MY_DATA / "learned_answers.yaml"
+
+
+def load_learned() -> dict:
+    import yaml
+    p = learned_path()
+    try:
+        return (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}
+    except Exception:
+        return {}
+
+
+def save_learned(new: dict):
+    """Remember answers YOU chose in menus/dropdowns (never free text, consent or demographic questions)."""
+    import yaml
+    data = load_learned()
+    data.update(new)
+    header = ("# Answers you chose yourself in menus/dropdowns during `apply`.\n"
+              "# The assistant reuses them for the exact same question. Edit or delete lines freely.\n")
+    learned_path().write_text(header + yaml.safe_dump(data, allow_unicode=True, sort_keys=True, width=200),
+                              encoding="utf-8")
+
+
+def learn_key(label: str) -> str:
+    return _norm(label)
+
+
 class Answerer:
     def __init__(self, profile: dict, job: dict, portal: str):
         self.p = profile
@@ -138,6 +167,15 @@ class Answerer:
         return SKIP_EEO
 
     def answer_for(self, label: str, kind: str = "text", options: list[str] | None = None):
+        ans = self._answer_for(label, kind, options)
+        if ans is None and kind in ("dropdown", "select", "radio"):
+            v = load_learned().get(learn_key(label))
+            if v:
+                return Answer(str(v), "your earlier answer (my_data/learned_answers.yaml)",
+                              yes_no=str(v) in ("Yes", "No"))
+        return ans
+
+    def _answer_for(self, label: str, kind: str = "text", options: list[str] | None = None):
         l = _norm(label)
         if not l:
             return None

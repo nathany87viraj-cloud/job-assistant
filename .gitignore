@@ -1,5 +1,6 @@
 # ---- PRIVATE: never uploaded to GitHub ----
 my_data/profile.yaml
+my_data/learned_answers.yaml
 my_data/resumes/
 my_data/style_examples/*.txt
 !my_data/style_examples/README.txt

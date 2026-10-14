@@ -61,3 +61,27 @@ def test_my_information_menus(page):
     assert page.locator('[data-automation-id=selectedItem]').all_inner_texts() == ["Wells Fargo Careers Website"]
     assert page.locator("button").inner_text() == "Mobile"                   # slow-opening list
     assert page.locator('input[name=candidateIsPreviousWorker][value=false]').is_checked()   # hidden radio → "No"
+
+
+def test_learns_your_menu_choice(page, tmp_path, monkeypatch):
+    from assistant import answers
+    from assistant.answers import Answerer
+    from assistant.formfill import FillReport, fill_page, learn_from_page
+    monkeypatch.setattr(answers, "learned_path", lambda: tmp_path / "learned.yaml")
+    profile = paths.load_profile()
+    profile["standard_answers"]["how_did_you_hear"] = None          # pretend the tool can't answer it
+    a = Answerer(profile, {"country": "UK"}, "Workday")
+    monkeypatch.setattr(answers, "HEARD_ALTS", ())
+    page.goto((FIX / "workday_my_information.html").as_uri())
+    rep = fill_page(page, a, {})
+    assert any("How Did You Hear" in l for l, _ in rep.unsure)
+    # you pick it by hand in the browser…
+    page.locator("[data-automation-id=searchBox]").click()
+    page.get_by_role("option", name="Referral").click()
+    page.get_by_role("option").first.click()
+    learned = learn_from_page(page, rep)
+    assert list(learned.values()) == ["Referral - Other"]
+    # …and next time it fills itself
+    page.goto((FIX / "workday_my_information.html").as_uri())
+    fill_page(page, a, {})
+    assert page.locator("[data-automation-id=selectedItem]").all_inner_texts() == ["Referral - Other"]

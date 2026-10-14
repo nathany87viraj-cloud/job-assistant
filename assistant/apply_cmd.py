@@ -14,7 +14,7 @@ from rich.console import Console
 
 from . import paths
 from .answers import Answerer
-from .formfill import (FillReport, decline_cookies, fill_page, has_captcha, has_password_field, safe_click,
+from .formfill import (FillReport, decline_cookies, fill_page, learn_from_page, has_captcha, has_password_field, safe_click,
                        wait_for_login_or_form)
 from .tracker import Tracker, backup, to_date
 from .workday_experience import fill_experience
@@ -290,6 +290,10 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
             for n in need_you:
                 console.print(f"   [yellow]→ {n}[/]")
             ask("Do that in the browser (don't click Save and Continue — I will), then press Enter.")
+            got = learn_from_page(page, rep)
+            if got:
+                console.print("   [dim]Remembered your choice(s) for next time: " +
+                              "; ".join(f"{k[:40]} → {v}" for k, v in got.items()) + "[/]")
 
         if not nxt.count():
             if looks_submitted(page):

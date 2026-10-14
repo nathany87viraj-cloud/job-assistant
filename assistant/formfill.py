@@ -27,6 +27,10 @@ SCAN_JS = r"""
   const byIds = ids => ids.split(/\s+/).map(i => document.getElementById(i)).filter(Boolean).map(e => e.innerText).join(' ');
   const placeholderish = t => /^(select|choose|search|type)\b.{0,15}$/i.test(t);
   function labelOf(el) {
+    if (el.tagName === 'BUTTON') {                       // dropdowns: the question heading, not "No Required"
+      const fs = el.closest('fieldset'); const lg = fs && fs.querySelector('legend');
+      if (lg && clean(lg.innerText)) return clean(lg.innerText);
+    }
     if (el.labels && el.labels.length) { const t = clean([...el.labels].map(l => l.innerText).join(' ')); if (t && !placeholderish(t)) return t; }
     if (el.getAttribute('aria-labelledby')) {
       const t = clean(byIds(el.getAttribute('aria-labelledby'))
@@ -250,7 +254,7 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
 
     try:
         tag = loc.evaluate("e => e.tagName")
-        words = re.findall(r"[A-Za-z0-9'&.+-]+", answer.value)
+        words = [w for w in re.findall(r"[A-Za-z0-9'&.+-]+", answer.value) if re.search(r"[A-Za-z0-9]", w)]
         queries = [answer.value] if answer.yes_no else [" ".join(words[:2]), words[0] if words else "", ""]
         if tag != "INPUT":
             queries = [""]
@@ -266,6 +270,21 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
             opts = page.locator("[role=option]:visible")
             texts = [t.strip() for t in opts.all_inner_texts()][:300]
             choice = pick_option(texts, answer) if texts else None
+            if choice is None and texts and _is_workday_prompt(loc):
+                # Two-level menu: open the top-level option that the answer belongs to ("Referral" for "Referral - Other")
+                parents = [t for t in texts if len(t) > 2 and t.lower() in answer.value.lower()]
+                if parents:
+                    opts.nth(texts.index(max(parents, key=len))).click(timeout=5000)
+                    wait_for_options(page, 2.0)
+                    sub = page.locator("[role=option]:visible")
+                    sub_texts = [t.strip() for t in sub.all_inner_texts()][:300]
+                    leaf = pick_option(sub_texts, answer) if sub_texts else None
+                    if leaf:
+                        sub.nth(sub_texts.index(leaf)).click(timeout=5000)
+                        page.wait_for_timeout(600)
+                        ok = _has_pill(loc)
+                        close()
+                        return ok
             if choice is None:
                 close()
                 continue
@@ -300,6 +319,44 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
     except Exception:
         close()
         return False
+
+
+CURRENT_VALUE_JS = r"""
+e => {
+  const box = e.closest('[data-automation-id^="formField"], fieldset') || e.parentElement;
+  const pills = [...box.querySelectorAll('[data-automation-id="selectedItem"]')].map(p => p.innerText.trim()).filter(Boolean);
+  if (pills.length) return pills.join(' | ');
+  if (e.tagName === 'BUTTON') { const t = e.innerText.trim(); return /^select/i.test(t) ? '' : t; }
+  if (e.tagName === 'SELECT') { const o = e.options[e.selectedIndex]; return o && !/^\s*(select|choose|--)/i.test(o.text) ? o.text.trim() : ''; }
+  if (e.type === 'radio') { const c = [...document.querySelectorAll(`input[type=radio][name="${e.name}"]`)].find(r => r.checked);
+    return c ? ((c.labels && c.labels[0] && c.labels[0].innerText) || c.value || '').trim() : ''; }
+  return '';
+}
+"""
+
+
+def learn_from_page(page, report: FillReport) -> dict:
+    """After you filled the questions the tool left for you, remember your MENU/DROPDOWN/YES-NO choices
+    (never free text, consent, or demographic answers) so the same question fills itself next time."""
+    from .answers import CONSENT_RE, EEO_RE, learn_key, save_learned
+    wanted = {l for l, _ in report.unsure}
+    learned = {}
+    try:
+        for f in page.evaluate(SCAN_JS):
+            if f["label"] not in wanted or f["type"] in ("checkbox", "file", "text", "textarea"):
+                continue
+            if f["tag"] == "textarea" or (f["tag"] == "input" and f["type"] not in ("radio",) and not f.get("prompt")):
+                continue
+            if EEO_RE.search(f["label"]) or CONSENT_RE.search(f["label"]):
+                continue
+            val = page.locator(f'[data-ja-id="{f["id"]}"]').evaluate(CURRENT_VALUE_JS)
+            if val and len(val) < 120:
+                learned[learn_key(f["label"])] = val
+    except Exception:
+        return {}
+    if learned:
+        save_learned(learned)
+    return learned
 
 
 def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None = None,

@@ -300,3 +300,19 @@ def test_notice_period():
     profile = yaml.safe_load(open(paths.PROFILE))
     a = Answerer(profile, {"country": "India"}, "Workday")
     assert a.answer_for("What is your Official Notice Period ?", "text").value == profile["standard_answers"]["notice_period"]
+
+
+def test_learned_answers(tmp_path, monkeypatch):
+    from assistant import answers
+    from assistant.answers import Answerer, learn_key, save_learned
+    monkeypatch.setattr(answers, "learned_path", lambda: tmp_path / "learned.yaml")
+    profile = yaml.safe_load(open(paths.PROFILE))
+    a = Answerer(profile, {"country": "Singapore"}, "Workday")
+    q = "Which Wells Fargo recruiting event did you attend?*"
+    assert a.answer_for(q, "dropdown") is None
+    save_learned({learn_key(q): "None of the above"})
+    assert a.answer_for(q, "dropdown").value == "None of the above"     # reused next time
+    assert a.answer_for(q, "text") is None                              # never for free text
+    # a rule from your profile always wins over a learned answer
+    save_learned({learn_key("Will you require sponsorship?"): "No"})
+    assert a.answer_for("Will you require sponsorship?", "dropdown").value == "Yes"
