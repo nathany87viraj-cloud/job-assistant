@@ -94,7 +94,15 @@ class Answerer:
         sym = {"USD": "$", "GBP": "£", "SGD": "S$", "INR": "₹", "AED": "AED ", "EUR": "€"}.get(cur, "")
         note = self.sa.get("salary_note", "")
         period = "per month" if monthly else "per year"
-        return Answer(f"Around {sym}{int(amount):,} {cur} {period}" + (f", {note}." if note else "."),
+        if cur == "INR":                                   # Indian style: ₹12 lakh (₹12,00,000)
+            n = str(int(amount)); head, tail = n[:-3], n[-3:]
+            head = ",".join([head[max(0, i - 2):i] for i in range(len(head), 0, -2)][::-1]) if head else ""
+            figure = f"₹{amount / 100000:g} lakh (₹{head + ',' if head else ''}{tail})"
+        elif sym.strip() == cur:
+            figure = f"{cur} {int(amount):,}"
+        else:
+            figure = f"{sym}{int(amount):,} {cur}"
+        return Answer(f"Around {figure} {period}" + (f", {note}." if note else "."),
                       f"profile.yaml ({cur})")
 
     def _disclosure(self, l: str, options: list[str]):

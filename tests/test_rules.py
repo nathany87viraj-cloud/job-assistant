@@ -246,5 +246,5 @@ def test_inr_salary_formats():
         lakhs = f"{inr / 100000:g}"
         assert a.answer_for("Expected CTC (in lakhs)", "number").value == lakhs
         assert a.answer_for("Expected CTC (LPA)", "text").value == f"{lakhs} LPA"
-        assert a.answer_for("What are your salary expectations?", "textarea").value.startswith(f"Around ₹{int(inr):,} INR")
+        assert a.answer_for("What are your salary expectations?", "textarea").value.startswith("Around ₹" + f"{inr / 100000:g}" + " lakh")
     assert a.answer_for("Current CTC", "text") is None
