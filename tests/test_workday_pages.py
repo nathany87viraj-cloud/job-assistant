@@ -90,3 +90,22 @@ def test_learns_your_menu_choice(page, tmp_path, monkeypatch):
     page.goto((FIX / "workday_my_information.html").as_uri())
     fill_page(page, a, {})
     assert page.locator("[data-automation-id=selectedItem]").all_inner_texts() == ["Referral - Other"]
+
+
+def test_names_phone_address_and_uploads(page, tmp_path):
+    from assistant.answers import Answerer
+    from assistant.formfill import fill_page
+    profile = paths.load_profile()
+    me = profile["personal"]
+    resume, cover = tmp_path / "resume.pdf", tmp_path / "cover.pdf"
+    resume.write_bytes(b"%PDF-1.4 r"), cover.write_bytes(b"%PDF-1.4 c")
+    page.goto((FIX / "workday_mixed_page.html").as_uri())
+    rep = fill_page(page, Answerer(profile, {"country": "USA"}, "Workday"), {"resume": resume, "cover": cover})
+    val = lambda i: page.locator(f"#{i}").input_value()
+    assert val("fn") == me["first_name"] and val("ln") == me["last_name"]        # capitals fixed
+    assert val("ph") == me["phone_digits"]                                        # resume format → digits
+    if me.get("address_line1"):
+        assert val("ad") == me["address_line1"] and val("pc") == me["postal_code"]
+    files = page.evaluate("() => ['res','cov','oth'].map(i => document.getElementById(i).files.length ? document.getElementById(i).files[0].name : '')")
+    assert files == ["", "cover.pdf", ""], files      # resume already attached → not re-uploaded; cover in cover box; other docs left
+    assert any("other relevant documents" in l for l, _ in rep.unsure)

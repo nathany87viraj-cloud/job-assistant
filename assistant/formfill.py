@@ -84,12 +84,14 @@ SCAN_JS = r"""
       buttonText: el.tagName === 'BUTTON' ? clean(el.innerText) : '',
       section: (() => { let p = el.parentElement;                // e.g. "Cover Letter", "Resume/CV"
         for (let i = 0; i < 8 && p; i++, p = p.parentElement) {
+          if (type === 'file' && p.querySelectorAll('input[type=file]').length > 1) break;   // stay inside this upload box
           const h = p.querySelector(':scope > h3, :scope > h4, :scope > legend, :scope > div > h3, :scope > div > h4');
           if (h && h.textContent.trim()) return clean(h.textContent); }
         return ''; })(),
       context: (() => { if (type !== 'file') return '';            // the words around an upload box
         let p = el.parentElement;
         for (let i = 0; i < 10 && p; i++, p = p.parentElement) {
+          if (p.querySelectorAll('input[type=file]').length > 1) break;                      // stay inside this upload box
           const t = clean(p.innerText);
           const words = t.replace(/drop files? here|select files?|upload a file|\(\d+\s*mb max\)|\bor\b|\*/gi, '').trim();
           if (words.length > 10) return t.slice(0, 200); }
@@ -384,15 +386,21 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
         # ---- file uploads
         if typ == "file":
             about = f"{label} {f['name']} {f['elid']} {f.get('section', '')} {f.get('context', '')}"
-            if re.search(r"cover", about, re.I):
+            own = f"{f.get('context', '')} {label}"           # the box's own wording wins over a heading above it
+            if re.search(r"cover", own, re.I) or (re.search(r"cover", about, re.I) and not re.search(r"other|additional|transcript", own, re.I)):
                 key = "cover"
+            elif re.search(r"other|additional|supporting|transcript|portfolio|writing sample", own, re.I):
+                report.unsure.append((f"Upload: {(f.get('context') or label)[:70]}", "*" in about))
+                continue
             elif re.search(r"resume|\bcv\b|curriculum vitae|autofill", about, re.I):
                 key = "resume"
-            else:                                       # transcripts, "other documents"… — yours to decide
+            else:                                       # anything else — yours to decide
                 report.unsure.append((f"Upload: {(f.get('context') or label)[:70]}", "*" in about))
                 continue
             path = files.get(key)
-            already = loc.evaluate("""e => { let p = e; for (let i = 0; i < 5 && p; i++, p = p.parentElement) {
+            # Only look inside THIS upload box (stop before reaching a container that holds other upload boxes)
+            already = loc.evaluate("""e => { let p = e.parentElement;
+                for (let i = 0; i < 6 && p && p.querySelectorAll('input[type=file]').length === 1; i++, p = p.parentElement) {
                 if (/\\.(pdf|docx?)\\b|successfully uploaded/i.test(p.innerText || '')) return true; } return false; }""")
             if already:
                 continue                                # a file is already attached here
