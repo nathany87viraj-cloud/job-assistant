@@ -51,8 +51,11 @@ PANELS_JS = r"""
 ([anchorSel, attr]) => {
   const out = [];
   for (const a of document.querySelectorAll(anchorSel)) {
+    // Climb to the entry's own box — but never past the section (the box that holds the "Add" button),
+    // otherwise a single entry (e.g. "Education 1") would swallow the whole page.
+    const hasAdd = el => [...el.querySelectorAll('button')].some(b => /^\s*add( another)?\s*$/i.test(b.innerText || ''));
     let p = a.parentElement;
-    while (p && p.querySelectorAll(anchorSel).length === 1 && p.parentElement &&
+    while (p && p.parentElement && !hasAdd(p.parentElement) &&
            p.parentElement.querySelectorAll(anchorSel).length === 1) p = p.parentElement;
     if (!p) continue;
     if (!p.dataset[attr]) p.dataset[attr] = String(out.length + 1) + '-' + Math.random().toString(36).slice(2, 7);
@@ -123,7 +126,8 @@ def _set_text(loc, value: str) -> bool:
     if _value(loc.first) == value:
         return False
     loc.first.fill(value, timeout=5000)
-    return True
+    loc.first.press("Tab")                       # let Workday register the change
+    return _value(loc.first) == value
 
 
 def _set_date_part(page, loc, value) -> bool:
@@ -206,21 +210,39 @@ def fill_experience(page, profile: dict) -> list[str]:
         existing = []
         for pid in panels:
             pan = _panel(page, attr, pid)
-            existing.append((pid, _value(pan.locator(WX["company"]).first) if pan.locator(WX["company"]).count() else "",
-                             _value(pan.locator(WX["title"]).first)))
-        used = set()
-        for job in profile.get("experience", []):
-            best, score = None, 0.0
-            for pid, co, ti in existing:
-                if pid in used:
-                    continue
-                s = _similar(co, job["employer"]) + 0.5 * (SequenceMatcher(None, (ti or "").lower(), job["title"].lower()).ratio() if ti else 0.25)
-                if _similar(co, job["employer"]) >= 0.6 and s > score:
-                    best, score = pid, s
+            sm, sy = _value(pan.locator(WX["start_m"]).first), _value(pan.locator(WX["start_y"]).first)
+            existing.append((pid, _value(pan.locator(WX["company"]).first), _value(pan.locator(WX["title"]).first),
+                             (int(sm) if sm.isdigit() else None, int(sy) if sy.isdigit() else None)))
+
+        def pair_score(job, entry):
+            _, co, ti, (sm, sy) = entry
+            c = _similar(co, job["employer"])
+            if c < 0.6:
+                return None
+            start, _, _ = parse_dates(job.get("dates", ""))
+            if sy and start:                         # dates are the strongest clue (two jobs at one employer)
+                d = 1.0 if (sy == start[1] and (sm is None or sm == start[0])) else (0.4 if sy == start[1] else -1.0)
+            else:
+                d = 0.2
+            if ti:
+                r = SequenceMatcher(None, ti.lower(), job["title"].lower()).ratio()
+                t = r if r >= 0.5 else -0.5          # a different title already there = probably a different job
+            else:
+                t = 0.2
+            return c + d + t
+
+        pairs = sorted(((pair_score(j, e), ji, e[0]) for ji, j in enumerate(profile.get("experience", []))
+                        for e in existing), key=lambda x: -(x[0] or -9))
+        assigned, used = {}, set()
+        for sc, ji, pid in pairs:
+            if sc is None or sc <= 0.6 or ji in assigned or pid in used:
+                continue
+            assigned[ji] = pid
+            used.add(pid)
+        for ji, job in enumerate(profile.get("experience", [])):
             label = f"{job['title']} — {job['employer']}"
-            if best:
-                used.add(best)
-                ch = _fill_job(page, _panel(page, attr, best), job)
+            if ji in assigned:
+                ch = _fill_job(page, _panel(page, attr, assigned[ji]), job)
                 notes.append(f"✓ {label}: " + (f"fixed {', '.join(ch)}" if ch else "already correct"))
             else:
                 pid = _add_entry(page, "Work Experience", WX["title"], attr)
@@ -229,7 +251,7 @@ def fill_experience(page, profile: dict) -> list[str]:
                     notes.append(f"+ Added {label}" + ("" if ch else " (please check — fields didn't fill)"))
                 else:
                     notes.append(f"? Couldn't add {label} — please add it yourself")
-        for pid, co, ti in existing:
+        for pid, co, ti, _d in existing:
             if pid not in used:
                 notes.append(f"! Workday has an entry that isn't in your profile: '{ti or '?'} / {co or '?'}' "
                              "— check it, and delete it if it's junk")
@@ -253,7 +275,8 @@ def fill_experience(page, profile: dict) -> list[str]:
             ch = []
             school = pan.locator(ED["school"])
             try:
-                if school.count() and "indiana" not in _value(school.first).lower():
+                if school.count() and "indiana" not in (_value(school.first) + " " +
+                                                        pan.inner_text(timeout=2000)).lower():
                     role = school.first.get_attribute("role") or ""
                     if role == "combobox" or school.first.evaluate("e => !!e.closest('[data-automation-id*=multiselect i], [data-automation-id*=prompt i]')"):
                         if _pick_dropdown(page, school.first, Answer("Indiana University Bloomington")):

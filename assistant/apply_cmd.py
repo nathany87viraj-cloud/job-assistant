@@ -169,10 +169,12 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
             page.wait_for_timeout(2500)
             break
     wait_for_login_or_form(page, 12)
+    files = dict(files)
     check_blockers(page, company, tracker, account_key)
     page.wait_for_timeout(1500)
 
     reviewed_experience = False
+    files = dict(files)            # local copy: once the resume is uploaded, don't upload it again on later pages
     for _ in range(14):
         page.wait_for_timeout(1500)
         check_blockers(page, company, tracker, account_key)
@@ -203,6 +205,8 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
         fill_page(page, answerer, files, rep)
         total.merge(rep)
         report_to_terminal(rep)
+        if any(k == "resume" for k, _ in total.uploads):
+            files.pop("resume", None)
 
         need_you = []
         if re.search(r"experience", heading, re.I) and not reviewed_experience:

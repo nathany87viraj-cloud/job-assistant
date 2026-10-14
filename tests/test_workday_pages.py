@@ -1,0 +1,52 @@
+"""Practice copies of Workday pages (tests/fixtures) — checks the filler against known tricky cases.
+Needs Google Chrome; skipped automatically if it isn't available."""
+from pathlib import Path
+
+import pytest
+
+from assistant import paths
+
+FIX = Path(__file__).parent / "fixtures"
+pw = pytest.importorskip("playwright.sync_api")
+
+
+@pytest.fixture(scope="module")
+def page():
+    with pw.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(channel="chrome", headless=True)
+        except Exception:
+            pytest.skip("Google Chrome not available")
+        pg = browser.new_page()
+        yield pg
+        browser.close()
+
+
+def test_my_experience(page):
+    from assistant.workday_experience import fill_experience
+    page.goto((FIX / "workday_my_experience.html").as_uri())
+    notes = fill_experience(page, paths.load_profile())
+    rows = page.evaluate("""() => [...document.querySelectorAll('.panel')].map(p => [
+        p.querySelector('[data-automation-id=jobTitle]').value,
+        p.querySelector('[data-automation-id=formField-startDate] [data-automation-id=dateSectionYear-input]').value,
+        p.querySelector('[data-automation-id=formField-startDate] [data-automation-id=dateSectionMonth-input]').value])""")
+    assert rows[0] == ["Evaluator", "2025", "08"]            # matched by date, not swapped
+    assert rows[1] == ["Head Supervisor", "2025", "01"]
+    assert rows[2][0] == "Business Analyst Intern"           # caps fixed
+    titles = [r[0] for r in rows]
+    for job in paths.load_profile()["experience"]:
+        assert job["title"] in titles                        # nothing missing
+    edu = page.evaluate("""() => { const e = document.querySelector('[data-automation-id=education-1]');
+        return [e.querySelector('[data-automation-id=school]').value,
+                ...[...e.querySelectorAll('[data-automation-id=dateSectionYear-input]')].map(i => i.value)]; }""")
+    assert edu == ["Indiana University Bloomington", "2023", "2027"]
+    assert not any(n.startswith("?") for n in notes), notes
+
+
+def test_my_information_menus(page):
+    from assistant.answers import Answerer
+    from assistant.formfill import fill_page
+    page.goto((FIX / "workday_my_information.html").as_uri())
+    fill_page(page, Answerer(paths.load_profile(), {"country": "UK"}, "Workday"), {})
+    assert page.locator('[data-automation-id=selectedItem]').all_inner_texts() == ["Wells Fargo Careers Website"]
+    assert page.locator("button").inner_text() == "Mobile"

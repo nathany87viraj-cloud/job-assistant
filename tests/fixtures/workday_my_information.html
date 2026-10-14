@@ -1,0 +1,17 @@
+<!doctype html><html><body>
+<label id="h">How Did You Hear About Us?*</label>
+<div data-automation-id="multiselectInputContainer"><div class="pills"></div>
+  <input data-automation-id="searchBox" aria-labelledby="h" onclick="top1()" oninput="top1()"></div>
+<div data-automation-id="formField-phoneType"><label id="pt">Phone Device Type*</label>
+  <button aria-haspopup="listbox" aria-labelledby="pt" onclick="list(this,['Landline','Mobile','Fax'])">Landline</button></div>
+<ul id="l"></ul>
+<script>
+const box=document.querySelector('[data-automation-id=searchBox]');
+function opt(t,f){const li=document.createElement('li');li.setAttribute('role','option');li.innerText=t;li.onclick=f;document.getElementById('l').appendChild(li);}
+function clear(){document.getElementById('l').innerHTML='';}
+function top1(){clear(); for(const c of ['Job Board','Social Media','Company Website','Referral']) opt(c,()=>sub(c));}
+function sub(c){clear(); const m={'Company Website':['Wells Fargo Careers Website','Wells Fargo Twitter'],'Job Board':['Indeed','LinkedIn']}[c]||[c+' - Other'];
+  for(const s of m) opt(s,()=>{const p=document.createElement('div');p.setAttribute('data-automation-id','selectedItem');p.innerText=s;document.querySelector('.pills').appendChild(p);clear();box.value='';});}
+function list(btn,o){clear(); for(const t of o) opt(t,()=>{btn.innerText=t;clear();});}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')clear();});
+</script></body></html>

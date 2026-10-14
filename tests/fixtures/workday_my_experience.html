@@ -1,0 +1,47 @@
+<!doctype html><html><body>
+<h2 data-automation-id="progressBarActiveStep">My Experience</h2><p>Address: Bloomington, Indiana 47408</p>
+<div role="group" aria-labelledby="Work-Experience-section">
+  <h3 id="Work-Experience-section">Work Experience</h3>
+  <div id="wx"></div>
+  <button data-automation-id="Add" onclick="addJob('', '', '')">Add Another</button>
+</div>
+<div role="group" aria-labelledby="Education-section">
+  <h3 id="Education-section">Education</h3><button data-automation-id="Add">Add</button>
+  <div data-automation-id="education-1">
+    <label>School or University <input data-automation-id="school" value=""></label>
+    <div data-automation-id="formField-degree"><label>Degree</label>
+      <button aria-haspopup="listbox" data-automation-id="degree" onclick="openList(this, ['High School','Associate Degree','Bachelor of Science (BS)','Master\'s Degree'])">Select One</button></div>
+    <div data-automation-id="formField-field-of-study"><label>Field of Study</label>
+      <input role="combobox" oninput="search(this, ['Finance','Financial Engineering','Accounting'])"><span class="pill"></span></div>
+    <label>Overall Result (GPA) <input data-automation-id="gpa"></label>
+    <div data-automation-id="formField-firstYearAttended"><input data-automation-id="dateSectionYear-input"></div>
+    <div data-automation-id="formField-lastYearAttended"><input data-automation-id="dateSectionYear-input"></div>
+  </div>
+</div>
+<ul id="list" role="listbox"></ul>
+<template id="job"><div class="panel">
+  <label>Job Title <input data-automation-id="jobTitle"></label>
+  <label>Company <input data-automation-id="company"></label>
+  <label>Location <input data-automation-id="location"></label>
+  <label><input type="checkbox" data-automation-id="currentlyWorkHere"> I currently work here</label>
+  <div data-automation-id="formField-startDate"><input data-automation-id="dateSectionMonth-input"><input data-automation-id="dateSectionYear-input"></div>
+  <div data-automation-id="formField-endDate"><input data-automation-id="dateSectionMonth-input"><input data-automation-id="dateSectionYear-input"></div>
+  <label>Role Description <textarea data-automation-id="description"></textarea></label>
+</div></template>
+<script>
+let n=0;
+function addJob(t,c,l,m,y){ const f=document.getElementById('job').content.cloneNode(true); const d=f.querySelector('.panel');
+  d.setAttribute('data-automation-id','workExperience-'+(++n));
+  d.querySelector('[data-automation-id=jobTitle]').value=t; d.querySelector('[data-automation-id=company]').value=c;
+  d.querySelector('[data-automation-id=location]').value=l; if(m){d.querySelector('[data-automation-id=formField-startDate] [data-automation-id=dateSectionMonth-input]').value=m; d.querySelector('[data-automation-id=formField-startDate] [data-automation-id=dateSectionYear-input]').value=y;} document.getElementById('wx').appendChild(d); }
+addJob('', 'IU Recreational Sports', 'Bloomington', '08', '2025');            // Evaluator, title dropped
+addJob('Head Supervisor', 'IU Recreational Sports', 'Bloomington', '01', '2025'); // listed second
+addJob('BUSINESS ANALYST INTERN', 'NETBULK PTE, LTD', 'Singapore', '06', '2025');
+function openList(btn, opts){ const ul=document.getElementById('list'); ul.innerHTML='';
+  for(const o of opts){ const li=document.createElement('li'); li.setAttribute('role','option'); li.innerText=o;
+    li.onclick=()=>{btn.innerText=o; ul.innerHTML='';}; ul.appendChild(li);} }
+function search(inp, opts){ const ul=document.getElementById('list'); ul.innerHTML='';
+  for(const o of opts.filter(o=>o.toLowerCase().includes(inp.value.toLowerCase()))){ const li=document.createElement('li'); li.setAttribute('role','option'); li.innerText=o;
+    li.onclick=()=>{inp.nextElementSibling.innerText=o; inp.value=''; ul.innerHTML='';}; ul.appendChild(li);} }
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') document.getElementById('list').innerHTML=''; });
+</script></body></html>
