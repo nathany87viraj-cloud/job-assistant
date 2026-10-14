@@ -138,7 +138,7 @@ def test_answerer_basics():
     assert uk.answer_for("Do you have the right to work in the UK?").value == "No"
     assert india.answer_for("Will you require sponsorship?").value == "No"
     assert us.answer_for("Full name ✱").value == profile["personal"]["full_name"]
-    assert us.answer_for("Gender") == SKIP_EEO
+    assert us.answer_for("Gender") == SKIP_EEO or us.answer_for("Gender").why == "your voluntary disclosures"
     assert us.answer_for("Name Pronunciation | How do you pronounce your name?") != SKIP_EEO
     assert us.answer_for("I agree to the privacy policy") == SKIP_CONSENT
     assert us.answer_for("GPA").value == profile["education"][0]["gpa"]
@@ -147,3 +147,30 @@ def test_answerer_basics():
                        Answer("Bloomington, Indiana")) == "Bloomington, Indiana, United States"
     assert pick_option(["Bloomington, Texas, United States"], Answer("Bloomington, Indiana")) is None
     assert pick_option(["Yes", "No"], Answer("No", yes_no=True)) == "No"
+
+
+def test_voluntary_disclosures():
+    import copy
+    from assistant.answers import SKIP_EEO, Answerer, pick_option
+    profile = yaml.safe_load(open(paths.PROFILE))
+    vd = profile.get("voluntary_disclosures") or {}
+    a = Answerer(profile, {"country": "USA"}, "Workday")
+    if vd.get("race"):
+        opts = ["Hispanic or Latino", "White (Not Hispanic or Latino)", "Asian (Not Hispanic or Latino)",
+                "Native Hawaiian or Other Pacific Islander (Not Hispanic or Latino)", "I do not wish to answer"]
+        ans = a.answer_for("Please select the ethnicity which most accurately describes you", "dropdown", opts)
+        assert vd["race"].lower() in pick_option(opts, ans).lower()
+    if vd.get("hispanic_or_latino"):
+        ans = a.answer_for("Are you Hispanic or Latino?", "radio", ["Yes", "No"])
+        assert pick_option(["Yes", "No"], ans) == vd["hispanic_or_latino"]
+    if vd.get("veteran"):
+        opts = ["I identify as one or more of the classifications of protected veteran",
+                "I am not a protected veteran", "I do not wish to self-identify"]
+        assert pick_option(opts, a.answer_for("Veteran Status", "dropdown", opts)) == "I am not a protected veteran"
+    # UK-style categories are always left for you
+    uk = ["Asian or Asian British - Indian", "Asian or Asian British - Pakistani", "White British"]
+    assert a.answer_for("Ethnicity", "dropdown", uk) == SKIP_EEO
+    # anything you didn't provide stays yours
+    p2 = copy.deepcopy(profile); p2["voluntary_disclosures"] = {}
+    assert Answerer(p2, {"country": "USA"}, "Workday").answer_for("Gender") == SKIP_EEO
+    assert a.answer_for("Sexual orientation") == SKIP_EEO

@@ -64,12 +64,40 @@ class Answerer:
             return "Yes" if (now or future) else "No"
         return "Yes" if now else "No"
 
+    def _disclosure(self, l: str, options: list[str]):
+        """Demographic questions: only answered with what YOU put under voluntary_disclosures."""
+        vd = self.p.get("voluntary_disclosures") or {}
+        if any("british" in o.lower() for o in options):
+            return SKIP_EEO                      # UK-style categories — yours to choose
+        if re.search(r"sexual orientation|\bpronouns?\b|transgender|lgbt", l):
+            return SKIP_EEO
+        if re.search(r"hispanic|latin[oa]", l) and not re.search(r"\brace\b|ethnicit", l):
+            v = vd.get("hispanic_or_latino")
+            return Answer(v, "your voluntary disclosures", yes_no=True,
+                          alts=("Not Hispanic or Latino", "No, I am not Hispanic or Latino")) if v else SKIP_EEO
+        if re.search(r"\brace\b|ethnic", l):
+            v = vd.get("race")
+            return Answer(v, "your voluntary disclosures") if v else SKIP_EEO
+        if re.search(r"gender|\bsex\b", l):
+            v = vd.get("gender")
+            return Answer(v, "your voluntary disclosures", alts=("Man",) if v == "Male" else ()) if v else SKIP_EEO
+        if re.search(r"veteran|military", l):
+            v = vd.get("veteran")
+            return Answer(v, "your voluntary disclosures",
+                          alts=("I am not a veteran", "I identify as not being a protected veteran",
+                                "Not a protected veteran", "No")) if v else SKIP_EEO
+        if re.search(r"disabilit", l):
+            v = vd.get("disability")
+            return Answer(v, "your voluntary disclosures",
+                          alts=("No, I don't have a disability", "No, I do not have a disability", "No")) if v else SKIP_EEO
+        return SKIP_EEO
+
     def answer_for(self, label: str, kind: str = "text", options: list[str] | None = None):
         l = _norm(label)
         if not l:
             return None
         if EEO_RE.search(l):
-            return SKIP_EEO
+            return self._disclosure(l, options or [])
         if kind in ("checkbox",) or CONSENT_RE.search(l):
             return SKIP_CONSENT if CONSENT_RE.search(l) else None
 
