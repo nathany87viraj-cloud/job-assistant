@@ -386,7 +386,8 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
         # ---- file uploads
         if typ == "file":
             about = f"{label} {f['name']} {f['elid']} {f.get('section', '')} {f.get('context', '')}"
-            own = f"{f.get('context', '')} {label}"           # the box's own wording wins over a heading above it
+            ctx = f.get("context", "")
+            own = f"{ctx if len(ctx) <= 140 else ''} {label}"  # the box's own short prompt wins over a heading above it
             if re.search(r"cover", own, re.I) or (re.search(r"cover", about, re.I) and not re.search(r"other|additional|transcript", own, re.I)):
                 key = "cover"
             elif re.search(r"other|additional|supporting|transcript|portfolio|writing sample", own, re.I):
