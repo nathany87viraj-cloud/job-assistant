@@ -150,6 +150,43 @@ def step_name(page) -> str:
         return ""
 
 
+FIELDS_SEL = ("input:visible, textarea:visible, select:visible, button[aria-haspopup=listbox]:visible, "
+              "[role=radio]:visible, [role=checkbox]:visible")
+
+
+def wait_for_fields(page, max_seconds: float = 10) -> int:
+    """Wait until the number of form fields stops changing (Workday renders questions late)."""
+    last, stable = -1, 0
+    for _ in range(int(max_seconds / 0.7)):
+        try:
+            n = page.locator(FIELDS_SEL).count()
+        except Exception:
+            n = 0
+        if n == last and n > 0:
+            stable += 1
+            if stable >= 2:
+                return n
+        else:
+            stable = 0
+        last = n
+        page.wait_for_timeout(700)
+    return max(last, 0)
+
+
+def save_snapshot(page, company: str, step: str):
+    """Private debugging aid: what the tool saw on each Workday step (stays in logs/, never uploaded)."""
+    try:
+        from .formfill import SCAN_JS
+        from .models import slug
+        d = paths.LOGS / "apply_debug"
+        d.mkdir(parents=True, exist_ok=True)
+        base = d / f"{date.today():%Y-%m-%d}_{slug(company, 25)}_{slug(step, 30) or 'page'}"
+        base.with_suffix(".json").write_text(json.dumps(page.evaluate(SCAN_JS), indent=1), encoding="utf-8")
+        base.with_suffix(".html").write_text(page.content(), encoding="utf-8")
+    except Exception:
+        pass
+
+
 WD_NEXT = '[data-automation-id="bottom-navigation-next-button"], [data-automation-id="pageFooterNextButton"]'
 
 
@@ -200,9 +237,14 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
             for n in exp_notes:
                 color = "green" if n.startswith(("✓", "+")) else "yellow"
                 console.print(f"   [{color}]{n}[/]")
+        n_fields = wait_for_fields(page)             # Workday loads questions a moment after the page title
+        save_snapshot(page, company, heading)
         rep = fill_page(page, answerer, files)
         page.wait_for_timeout(600)
         fill_page(page, answerer, files, rep)
+        if n_fields == 0 and not re.search(r"autofill|resume", heading, re.I):
+            console.print("   [yellow]I couldn't see any questions on this page (saved a snapshot for Claude to "
+                          "check in logs/apply_debug/).[/]")
         total.merge(rep)
         report_to_terminal(rep)
         if any(k == "resume" for k, _ in total.uploads):
