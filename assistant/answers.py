@@ -34,7 +34,8 @@ AUTH_RE = re.compile(r"authori[sz]ed to work|legally (authorized|eligible|permit
                      r"permitted to work|work authori[sz]ation", re.I)
 
 
-HEARD_ALTS = ("Company website", "Company Careers Site", "Careers page", "Career site", "Website", "Job board")
+PHONE_TYPE_ALTS = ("Mobile Phone", "Cell", "Cell Phone", "Personal Mobile", "Mobile/Cell")
+HEARD_ALTS = ("Careers Website", "Career Website", "Company Career Site", "Company website", "Company Careers Site", "Careers page", "Career site", "Website")
 
 
 def _norm(s: str) -> str:
@@ -109,7 +110,7 @@ class Answerer:
             (r"^(full )?name$|^your name$|\blegal name\b(?!.*(first|last))", me["full_name"]),
             (r"e-?mail", me["email"]),
             (r"country (phone )?code|phone country", "United States (+1)" if kind != "text" else "+1"),
-            (r"phone device type|phone type", "Mobile"),
+            (r"phone device type|phone type", "Mobile"),   # alternatives in PHONE_TYPE_ALTS
             (r"\b(phone|mobile|telephone)\b(?!.*(type|extension|code))",
              me["phone_digits"] if self.portal == "Workday" else me["phone"]),
             (r"linkedin", me["linkedin"]),
@@ -156,7 +157,8 @@ class Answerer:
                 if value is None:
                     return None
                 yn = value in ("Yes", "No")
-                alts = HEARD_ALTS if re.search(r"hear|find|learn|source", l) and not yn else ()
+                alts = (HEARD_ALTS if re.search(r"hear|find|learn|source", l) and not yn else
+                        PHONE_TYPE_ALTS if re.search(r"phone (device )?type", l) else ())
                 return Answer(str(value), "profile.yaml", yes_no=yn, alts=alts)
 
         # Cover letter text box

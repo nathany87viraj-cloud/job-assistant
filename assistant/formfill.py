@@ -74,6 +74,7 @@ SCAN_JS = r"""
       required: !!(el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(label)),
       value: (el.tagName === 'BUTTON' ? '' : (el.value || '')), checked: !!el.checked,
       buttonText: el.tagName === 'BUTTON' ? clean(el.innerText) : '',
+      prompt: !!el.closest('[data-automation-id="multiselectInputContainer"]') || el.getAttribute('data-automation-id') === 'searchBox',
       inSection: !!el.closest('[data-ja-wx], [data-ja-ed], [data-automation-id^="workExperience"], [data-automation-id^="education"]'),
       options: el.tagName === 'SELECT' ? [...el.options].map(o => clean(o.text)) : [],
     });
@@ -167,6 +168,23 @@ def safe_click(locator, what: str = "") -> bool:
 
 
 # ------------------------------------------------------------------ filling
+def _is_workday_prompt(loc) -> bool:
+    try:
+        return bool(loc.evaluate("e => !!e.closest('[data-automation-id=\"multiselectInputContainer\"], "
+                                 "[data-automation-id*=\"prompt\" i]')"))
+    except Exception:
+        return False
+
+
+def _has_pill(loc) -> bool:
+    try:
+        return bool(loc.evaluate("""e => { let p = e; for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
+            if (p.querySelector('[data-automation-id="selectedItem"], [data-automation-id*="selectedItem" i]')) return true; }
+            return false; }"""))
+    except Exception:
+        return False
+
+
 def _pick_dropdown(page, loc, answer: Answer) -> bool:
     """Custom dropdowns (Workday buttons, React-select comboboxes). Tries simpler searches until an option
     that contains every key word of the answer appears; then reads the field back to confirm."""
@@ -197,9 +215,25 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
                 close()
                 continue
             opts.nth(texts.index(choice)).click(timeout=5000)
-            page.wait_for_timeout(500)
+            page.wait_for_timeout(800)
+            # Two-level menus (Workday "How Did You Hear About Us?"): the first click opens a sub-list.
+            for _ in range(2):
+                if not _is_workday_prompt(loc) or _has_pill(loc):
+                    break
+                sub = page.locator("[role=option]:visible")
+                sub_texts = [t.strip() for t in sub.all_inner_texts()][:300]
+                sub_choice = pick_option(sub_texts, answer) if sub_texts else None
+                if sub_choice is None:
+                    close()
+                    return False                     # not confident about the sub-option — leave it for you
+                sub.nth(sub_texts.index(sub_choice)).click(timeout=5000)
+                page.wait_for_timeout(800)
+            if _is_workday_prompt(loc):
+                ok = _has_pill(loc)                  # Workday shows a grey tag when something is really chosen
+                close()
+                return ok
             if page.locator("[role=option]:visible").count() and tag != "INPUT":
-                close()                              # a sub-menu opened (e.g. Workday "How did you hear") — not chosen
+                close()                              # a sub-menu opened that we didn't handle — not chosen
                 return False
             shown = loc.evaluate("""(e, typed) => { let p = e; for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
                 const vals = [...p.querySelectorAll('input')].map(x => x.value).filter(v => v && v !== typed);
@@ -241,12 +275,14 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
 
         kind = ("textarea" if tag == "textarea" else "select" if tag == "select" else
                 "radio" if typ == "radio" else "checkbox" if typ == "checkbox" else
-                "dropdown" if (f["role"] == "combobox" or tag == "button") else "text")
+                "dropdown" if (f["role"] == "combobox" or tag == "button" or f.get("prompt")) else "text")
 
         if kind == "radio":
             if f["name"] in done_groups:
                 continue
             done_groups.add(f["name"])
+        if kind == "dropdown" and f.get("prompt") and _has_pill(loc):
+            continue                                    # Workday menu already has a choice (grey tag)
         if kind in ("text", "textarea") and f["value"].strip():
             # Already filled (by you or the portal). Only exception: same text in different capitals,
             # e.g. Workday's resume autofill typing "JANE DOE" — fix it to your profile's casing.
@@ -265,7 +301,8 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
         if kind == "select" and f["value"] and not re.match(r"^\s*(select|choose|--)?\s*$", f["value"], re.I):
             continue
         if kind == "dropdown" and tag == "button" and f["buttonText"] and not re.search(r"select one|^select", f["buttonText"], re.I):
-            continue
+            if not (re.search(r"phone (device )?type", label, re.I) and not re.search(r"mobile|cell", f["buttonText"], re.I)):
+                continue                             # already chosen — except a phone type that isn't Mobile
 
         ans = answerer.answer_for(label, kind, f["options"])
         if ans == SKIP_EEO:
