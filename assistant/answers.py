@@ -24,7 +24,7 @@ class Answer:
 SKIP_EEO = "EEO"
 SKIP_CONSENT = "CONSENT"
 
-EEO_RE = re.compile(r"gender|\brace\b|ethnic|hispanic|latin[oa]|veteran|disabilit|sexual orientation|\bpronouns?\b|"
+EEO_RE = re.compile(r"gender|^sex$|\bsex\b(?! offen)|\brace\b|ethnic|hispanic|latin[oa]|veteran|disabilit|sexual orientation|\bpronouns?\b|"
                     r"transgender|lgbt|self[- ]identif|military status", re.I)
 CONSENT_RE = re.compile(r"\b(i agree|agree to|terms|privacy (policy|notice)|consent|acknowledg|certify|attest|"
                         r"electronic signature|e-?signature|i confirm|i understand)\b", re.I)
@@ -203,6 +203,20 @@ class Answerer:
             (r"18 years|over the age|at least 18", "Yes"),
         ]
 
+        # A text box asking for DETAILS of your visa situation gets a sentence, not "Yes"/"No".
+        if kind in ("text", "textarea") and re.search(r"sponsor|visa|work authori[sz]ation|immigration|right to work", l) \
+                and re.search(r"detail|explain|describe|provide|specify|please list|tell us|what (type|kind)|status", l):
+            cit = self.p.get("work_authorization", {}).get("citizenship", "")
+            status = (self.auth.get("status") or "").rstrip(".")
+            if not self.auth.get("authorized_now"):
+                text = f"I am a citizen of {cit} and {status[:1].lower() + status[1:]}." if status else \
+                       f"I am a citizen of {cit} and would require visa sponsorship."
+            elif self.auth.get("requires_sponsorship_future"):
+                text = (f"I am a citizen of {cit}. My current status: {status}. "
+                        "I will require visa sponsorship in the future.")
+            else:
+                text = f"I am a citizen of {cit}; I do not require visa sponsorship here."
+            return Answer(text, "work authorization (profile.yaml)")
         # Sponsorship / authorization first (they're the most important to get exactly right).
         # "Can you work WITHOUT sponsorship?" is the opposite of "Will you NEED sponsorship?".
         if WITHOUT_SPONSOR_RE.search(l):

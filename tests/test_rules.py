@@ -258,3 +258,17 @@ def test_graduation_questions():
     assert a.answer_for("I am applying for a Full-time Graduate position and I have graduated or I am in my final year",
                         "dropdown").value == "Yes"
     assert a.answer_for("Are you in your penultimate year of study?*", "dropdown") is None
+
+
+def test_visa_detail_text_and_sex():
+    from assistant.answers import SKIP_EEO, Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    sg = Answerer(profile, {"country": "Singapore"}, "Workday")
+    ans = sg.answer_for("In the text box below please provide additional details on your required sponsorship.*", "textarea")
+    assert profile["work_authorization"]["citizenship"] in ans.value and ans.value not in ("Yes", "No")
+    assert profile["work_authorization"]["Singapore"]["status"] in ans.value
+    # the yes/no dropdown version is unchanged
+    assert sg.answer_for("Will you, now or in the future, require sponsorship?", "dropdown").value == "Yes"
+    sex = sg.answer_for("Sex", "dropdown", ["Male", "Female", "I do not wish to answer"])
+    vd = profile.get("voluntary_disclosures") or {}
+    assert (sex == SKIP_EEO) if not vd.get("gender") else (sex.value == vd["gender"])
