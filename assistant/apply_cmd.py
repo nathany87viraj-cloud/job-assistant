@@ -204,6 +204,16 @@ def save_snapshot(page, company: str, step: str):
         pass
 
 
+def looks_submitted(page) -> bool:
+    """Workday's confirmation page / candidate home after you click Submit."""
+    try:
+        txt = page.locator("body").inner_text(timeout=3000)[:4000]
+    except Exception:
+        return False
+    return bool(re.search(r"application (has been |was )?submitted|thank you for (applying|your application)|"
+                          r"successfully submitted|^\s*welcome,|my applications|candidate home", txt, re.I | re.M))
+
+
 WD_NEXT = '[data-automation-id="bottom-navigation-next-button"], [data-automation-id="pageFooterNextButton"]'
 
 
@@ -282,6 +292,11 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
             ask("Do that in the browser (don't click Save and Continue — I will), then press Enter.")
 
         if not nxt.count():
+            if looks_submitted(page):
+                console.print("   [bold green]This looks like Workday's page after submitting.[/]")
+                total.reached_review = True
+                total.submitted_seen = True
+                return total
             ask("I can't find Workday's 'Save and Continue' button. Move to the next page yourself, then press Enter.")
             continue
         before = heading
@@ -390,7 +405,10 @@ def apply(only: str | None = None):
                     console.print("\n   [bold green]🟢 Stopped before the final Submit.[/] Please review EVERYTHING in the "
                                   "browser — especially anything listed above — then click Submit yourself.")
                     console.print(f"   Drafted answers to copy/paste if needed: {folder.relative_to(paths.ROOT)}/answers.txt")
-                    ask("After you've clicked Submit (or decided not to), press Enter.")
+                    if getattr(rep, "submitted_seen", False) or looks_submitted(page):
+                        console.print("   It looks like you've already submitted this one.")
+                    else:
+                        ask("After you've clicked Submit (or decided not to), press Enter.")
                     confirm = safe_input("   Did you click Submit AND see the company's confirmation message?\n"
                                     "   Type  submitted  to mark it Submitted (anything else keeps it Prepared): ")
                     if confirm.strip().lower() == "submitted":

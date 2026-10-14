@@ -108,6 +108,7 @@ class FillReport:
     unsure: list = field(default_factory=list)       # (label, required)
     uploads: list = field(default_factory=list)
     reached_review: bool = False
+    submitted_seen: bool = False
 
     def merge(self, other: "FillReport"):
         for k in ("filled", "eeo", "consent", "unsure", "uploads"):
