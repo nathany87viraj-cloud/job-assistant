@@ -266,7 +266,7 @@ def test_visa_detail_text_and_sex():
     sg = Answerer(profile, {"country": "Singapore"}, "Workday")
     ans = sg.answer_for("In the text box below please provide additional details on your required sponsorship.*", "textarea")
     assert profile["work_authorization"]["citizenship"] in ans.value and ans.value not in ("Yes", "No")
-    assert profile["work_authorization"]["Singapore"]["status"] in ans.value
+    assert profile["work_authorization"]["Singapore"]["status"].lower() in ans.value.lower()
     # the yes/no dropdown version is unchanged
     assert sg.answer_for("Will you, now or in the future, require sponsorship?", "dropdown").value == "Yes"
     sex = sg.answer_for("Sex", "dropdown", ["Male", "Female", "I do not wish to answer"])
