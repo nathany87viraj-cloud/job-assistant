@@ -83,6 +83,9 @@ class Answerer:
         amount = (self.sa.get("salary_by_currency") or {}).get(cur)
         if not amount:
             return None                          # no figure for this currency → left for you
+        if cur == "INR" and re.search(r"lakh|lac\b|\blpa\b", label, re.I):    # Indian forms: "Expected CTC (in lakhs)"
+            lakhs = f"{amount / 100000:g}"
+            return Answer(lakhs if numeric else f"{lakhs} LPA", "profile.yaml (INR, in lakhs)")
         monthly = bool(re.search(r"month|/\s*mo\b", label, re.I))     # common on UAE forms
         if monthly:
             amount = round(amount / 12, -2)
@@ -129,7 +132,9 @@ class Answerer:
         numeric = kind == "number"
         if numeric:
             kind = "text"
-        if re.search(r"salary|compensation|pay expectation|desired pay|expected pay", l):
+        if re.search(r"current (ctc|salary|compensation)|present (ctc|salary)", l):
+            return None                                  # you're a student — yours to answer (0 / N/A)
+        if re.search(r"salary|compensation|pay expectation|desired pay|expected pay|expected ctc|desired ctc", l):
             return self._salary(label, numeric)
         if EEO_RE.search(l):
             return self._disclosure(l, options or [])

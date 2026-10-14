@@ -235,3 +235,16 @@ def test_gpa_school_and_monthly_salary():
     p["standard_answers"]["salary_by_currency"] = {"AED": 219000}
     uae = Answerer(p, {"country": "Dubai"}, "Workday")
     assert uae.answer_for("Expected monthly salary (AED)", "number").value == "18200"
+
+
+def test_inr_salary_formats():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    inr = profile["standard_answers"]["salary_by_currency"].get("INR")
+    a = Answerer(profile, {"country": "India"}, "Workday")
+    if inr:
+        lakhs = f"{inr / 100000:g}"
+        assert a.answer_for("Expected CTC (in lakhs)", "number").value == lakhs
+        assert a.answer_for("Expected CTC (LPA)", "text").value == f"{lakhs} LPA"
+        assert a.answer_for("What are your salary expectations?", "textarea").value.startswith(f"Around ₹{int(inr):,} INR")
+    assert a.answer_for("Current CTC", "text") is None
