@@ -1,0 +1,13 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "Jobs: run (find + prepare)", "type": "shell", "command": "./jobs run",
+      "problemMatcher": [], "presentation": { "reveal": "always", "panel": "dedicated", "focus": true } },
+    { "label": "Jobs: status", "type": "shell", "command": "./jobs status",
+      "problemMatcher": [], "presentation": { "reveal": "always", "panel": "dedicated", "focus": true } },
+    { "label": "Jobs: apply", "type": "shell", "command": "./jobs apply",
+      "problemMatcher": [], "presentation": { "reveal": "always", "panel": "dedicated", "focus": true } },
+    { "label": "Jobs: run tests", "type": "shell", "command": ".venv/bin/python -m pytest -q",
+      "problemMatcher": [] }
+  ]
+}

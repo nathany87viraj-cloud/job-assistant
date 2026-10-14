@@ -1,0 +1,8 @@
+#!/bin/bash
+# Launcher:  ./jobs run   |   ./jobs apply   |   ./jobs status
+cd "$(dirname "$0")" || exit 1
+if [ ! -x .venv/bin/python ]; then
+  echo "First-time setup hasn't been done. Double-click setup.command (or run ./setup.command)."
+  exit 1
+fi
+exec .venv/bin/python -m assistant "$@"

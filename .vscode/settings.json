@@ -1,0 +1,4 @@
+{
+  "files.exclude": { ".venv": true, "**/__pycache__": true, ".pytest_cache": true, ".cache": true },
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python"
+}

@@ -1,0 +1,149 @@
+"""Checks for the matching rules. Run with:  .venv/bin/python -m pytest -q"""
+from datetime import date
+
+import yaml
+
+from assistant import paths
+from assistant.filters import detect_country, program_type, title_passes
+from assistant.scoring import extract_deadline, find_blockers, min_years_required
+
+AUTH = yaml.safe_load(open(paths.PROFILE))["work_authorization"]
+TODAY = date(2026, 10, 13)
+
+
+def test_country_detection():
+    assert detect_country("New York, NY") == "USA"
+    assert detect_country("Indianapolis, IN") == "USA"
+    assert detect_country("Bengaluru, IN") == "India"
+    assert detect_country("London, United Kingdom") == "UK"
+    assert detect_country("London, ON, Canada") == ""
+    assert detect_country("Abu Dhabi") == "Dubai"
+    assert detect_country("Toronto", hint="CA") == ""
+    assert detect_country("Remote", hint="United States of America") == "USA"
+    assert detect_country("Paris; Singapore") == "Singapore"
+
+
+def test_titles():
+    good = ["Business Analyst", "Financial Analyst - Class of 2027", "Analyst Program 2027",
+            "Finance Leadership Development Program", "Graduate Programme - Risk", "Data Analytics Associate",
+            "Advisory Consultant - New Grad"]
+    bad = ["Senior Business Analyst", "Summer Analyst 2027", "Analyst Intern", "Vice President, Credit",
+           "Data Engineer", "Business Analyst II", "Associate Director, Strategy", "Sales Associate",
+           "Software Engineer, New Grad"]
+    for t in good:
+        assert title_passes(t), t
+    for t in bad:
+        assert not title_passes(t), t
+    assert not title_passes("Business Analyst", "Intern")
+    assert program_type("Finance Rotational Program") == "Rotational / Leadership Program"
+
+
+def test_years():
+    assert min_years_required("Requirements: 3+ years of relevant professional experience.") == 3
+    assert min_years_required("0-2 years of experience in finance.") == 0
+    assert min_years_required("Minimum of five years' experience in banking.") == 5
+    assert min_years_required("3 years of experience preferred.") is None
+    assert min_years_required("Experience: 4+ years in FP&A.") == 4
+
+
+def test_blockers_usa_opt():
+    b = find_blockers("Applicants must be authorized to work in the US without sponsorship now or in the future.",
+                      "USA", AUTH)
+    assert "No visa sponsorship" in b
+    assert find_blockers("Must be authorized to work in the United States.", "USA", AUTH) == []
+    assert "Citizenship/clearance required" in find_blockers("Must be a U.S. citizen.", "USA", AUTH)
+    # equal-opportunity boilerplate is not a blocker
+    assert find_blockers("We hire without regard to race, citizenship status or national origin.", "USA", AUTH) == []
+
+
+def test_blockers_india_ignores_sponsorship():
+    assert find_blockers("We are unable to sponsor visas for this role.", "India", AUTH) == []
+
+
+def test_blockers_uk_singapore_uae():
+    assert "Needs existing right to work" in find_blockers("You must have the right to work in the UK.", "UK", AUTH)
+    assert find_blockers("You must have the right to work in the UK. Visa sponsorship is available.", "UK", AUTH) == []
+    assert "Citizenship/clearance required" in find_blockers("Open to Singaporeans only.", "Singapore", AUTH)
+    assert "Citizenship/clearance required" in find_blockers("This role is part of our Emiratisation program.", "Dubai", AUTH)
+
+
+def test_blockers_experience_and_degree():
+    assert "5+ years experience required" in find_blockers("5+ years of experience in banking required.", "USA", AUTH)
+    assert "Graduate degree required" in find_blockers("A Master's degree is required.", "USA", AUTH)
+    assert find_blockers("Bachelor's degree required; Master's preferred.", "USA", AUTH) == []
+
+
+def test_deadline():
+    assert extract_deadline("Application deadline: October 31, 2026.", "USA", TODAY) == date(2026, 10, 31)
+    assert extract_deadline("Applications close on 15 November 2026", "UK", TODAY) == date(2026, 11, 15)
+    assert extract_deadline("Please apply by 11/01/2026", "USA", TODAY) == date(2026, 11, 1)
+    assert extract_deadline("Applications close 01/11/2026", "UK", TODAY) == date(2026, 11, 1)
+    assert extract_deadline("Deadline: Jan 5", "USA", TODAY) == date(2027, 1, 5)
+    assert extract_deadline("We were founded in 2010.", "USA", TODAY) is None
+    # a past close date stays in the past (not bumped to next year)
+    assert extract_deadline("Posting Close Date: Aug 06, 2026---", "USA", TODAY) == date(2026, 8, 6)
+    assert extract_deadline("Must manage deadlines well. Founded Oct 2, 2026", "USA", TODAY) is None
+
+
+def test_programmer_is_not_a_program():
+    assert not title_passes("Applications Development Programmer Analyst")
+    assert program_type("Development Programmer") != "Rotational / Leadership Program"
+
+
+def test_fact_checker_catches_inventions():
+    from assistant.models import Job
+    from assistant.tailoring import fact_check
+    profile = yaml.safe_load(open(paths.PROFILE))
+    job = Job(company="Acme", title="Business Analyst", location="New York, NY", url="u",
+              description="We want Excel skills. 2 offices.", source="Greenhouse", board="acme", native_id="1")
+    honest = {"cover_letter": "At NetBulk I cleaned 15,000+ trading records in Power Query. GPA " + profile["education"][0]["gpa"] + ".",
+              "answers": [{"question": "Q", "answer": "I tutored 100+ students in Excel and Access."}]}
+    problems, _ = fact_check(honest, job, profile)
+    assert problems == [], problems
+    invented = {"cover_letter": "As a junior I analyzed 40,000 records using SQL and Python, GPA 3.78.",
+                "answers": [{"question": "Q", "answer": "[NEEDS YOUR INPUT: salary history]"}]}
+    problems, _ = fact_check(invented, job, profile)
+    text = " ".join(problems)
+    for expected in ("40,000", "SQL", "Python", "junior", "3.78", "needs your input"):
+        assert expected.lower() in text.lower(), (expected, problems)
+
+
+def test_events_are_not_jobs():
+    assert not title_passes("Exclusive Networking Event – Client Forward: Early Careers")
+    assert not title_passes("Ratings Early Careers Virtual Insight Day")
+    assert not title_passes("Join our Analyst Talent Community")
+
+
+def test_insight_programmes_are_not_jobs():
+    assert not title_passes("2027 Point72 Academy Spring Insight Programme UK")
+
+
+def test_workday_myworkdaysite_accounts():
+    from assistant.portals import account_key, signup_url
+    u = "https://wd1.myworkdaysite.com/recruiting/wf/WellsFargoJobs/job/X/Y_R-1/apply"
+    assert account_key("Workday", "Wells Fargo", u) == "Workday | wf.wd1"
+    assert signup_url("Workday", u).endswith("/recruiting/wf/WellsFargoJobs/login")
+    assert account_key("Workday", "Citi", "https://citi.wd5.myworkdayjobs.com/2/job/x") == "Workday | citi.wd5"
+
+
+def test_answerer_basics():
+    from assistant.answers import SKIP_CONSENT, SKIP_EEO, Answer, Answerer, pick_option
+    profile = yaml.safe_load(open(paths.PROFILE))
+    us = Answerer(profile, {"country": "USA"}, "Greenhouse")
+    uk = Answerer(profile, {"country": "UK"}, "Greenhouse")
+    india = Answerer(profile, {"country": "India"}, "Greenhouse")
+    assert us.answer_for("Are you legally authorized to work in the United States?").value == "Yes"
+    assert us.answer_for("Will you now or in the future require visa sponsorship?").value == "Yes"
+    assert us.answer_for("Do you currently require sponsorship?").value == "No"
+    assert uk.answer_for("Do you have the right to work in the UK?").value == "No"
+    assert india.answer_for("Will you require sponsorship?").value == "No"
+    assert us.answer_for("Full name ✱").value == profile["personal"]["full_name"]
+    assert us.answer_for("Gender") == SKIP_EEO
+    assert us.answer_for("Name Pronunciation | How do you pronounce your name?") != SKIP_EEO
+    assert us.answer_for("I agree to the privacy policy") == SKIP_CONSENT
+    assert us.answer_for("GPA").value == profile["education"][0]["gpa"]
+    # never picks the wrong Bloomington
+    assert pick_option(["Bloomington, Texas, United States", "Bloomington, Indiana, United States"],
+                       Answer("Bloomington, Indiana")) == "Bloomington, Indiana, United States"
+    assert pick_option(["Bloomington, Texas, United States"], Answer("Bloomington, Indiana")) is None
+    assert pick_option(["Yes", "No"], Answer("No", yes_no=True)) == "No"

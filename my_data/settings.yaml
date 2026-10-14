@@ -1,0 +1,77 @@
+# =====================================================================
+#  settings.yaml — knobs that control how the assistant behaves.
+#  Safe to edit. Lines starting with # are notes.
+# =====================================================================
+
+# Jobs scoring at or above this (and with no blockers) get a cover letter
+# and drafted answers, and are marked "Prepared".
+fit_score_to_tailor: 60
+
+# Jobs scoring below this are not added to the tracker at all (they are
+# still listed in the run log in the logs/ folder). Links you paste into
+# inbox.txt are always added, whatever their score.
+record_min_score: 50
+
+# Jobs asking for MORE than this many years of experience aren't entry-level,
+# so they're left out of the tracker entirely (listed in the run log instead).
+# Jobs asking 3-4 years ARE added, with a "3+ years" blocker flag.
+max_years_to_record: 4
+
+# Drafting a cover letter takes ~30-60 seconds each. This caps how many
+# are written per `run`; the rest are drafted automatically next run.
+max_drafts_per_run: 12
+
+# Words used to search the larger job boards (Workday, SmartRecruiters).
+search_terms:
+  - analyst
+  - graduate
+  - rotational
+  - development program
+  - entry level
+  - early career
+  - "2027"
+
+workday_pages_per_term: 2        # 20 jobs per page
+smartrecruiters_pages_per_term: 1   # 100 jobs per page
+
+# Claude Code is used to write cover letters. Leave claude_model blank to
+# use your normal default model.
+claude_command: ~/.local/bin/claude
+claude_model: ""
+
+# ---- Fit-score keywords (used to compare a job description to you) ----
+# Skills you HAVE (each match adds points):
+skill_keywords:
+  Excel: '\bexcel\b'
+  Power BI: 'power ?bi'
+  Power Query: 'power ?query'
+  Access: 'microsoft access|ms access'
+  R: '(?-i:\bR\b)|rstudio'
+  Financial modeling: 'financial model|excel model|modell?ing'
+  Financial statements: 'financial statement'
+  Dashboards: 'dashboard'
+  Data cleaning: 'data clean|clean(ing)? (the )?data|data quality|data preparation'
+  Market analysis: 'market (research|analysis)|industry research'
+  Pricing / benchmarking: 'pricing|benchmark'
+  Commodities: 'commodit|metals?\b|alumin'
+  Trading data: 'trading|trade data'
+  Derivatives: 'derivative|options|futures|hedg'
+
+# Skills you DON'T have yet (each mention lowers the score a little and is
+# shown as a "gap" in the reason):
+gap_skills:
+  SQL: '\bsql\b'
+  Python: '\bpython\b'
+  Tableau: '\btableau\b'
+  VBA: '\bvba\b'
+
+# Industry/domain words that suit your background:
+domain_keywords:
+  - 'commodit'
+  - 'metals?\b'
+  - 'energy'
+  - 'supply chain'
+  - 'emerging markets|asia|middle east|apac|emea'
+  - 'capital markets|markets\b'
+  - 'consulting|advisory'
+  - 'analytics'

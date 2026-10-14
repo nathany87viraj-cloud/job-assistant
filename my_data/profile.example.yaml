@@ -1,0 +1,2 @@
+# Template only (safe to share). Your real profile is my_data/profile.yaml, which is never uploaded.
+personal: {first_name: First, last_name: Last, full_name: First Last, email: you@example.com, phone: "+1 (555) 555-5555"}

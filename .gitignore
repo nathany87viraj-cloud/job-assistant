@@ -1,0 +1,22 @@
+# ---- PRIVATE: never uploaded to GitHub ----
+my_data/profile.yaml
+my_data/resumes/
+my_data/style_examples/*.txt
+!my_data/style_examples/README.txt
+my_data/inbox.txt
+my_data/inbox_done.txt
+job_tracker.xlsx
+~$*.xlsx
+backups/
+applications/
+browser_profile/
+logs/
+.cache/
+.*.tmp.xlsx
+
+# ---- tooling ----
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store

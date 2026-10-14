@@ -1,0 +1,342 @@
+"""`apply` — fill each Prepared application in a visible browser, then hand over for YOU to submit.
+
+Hard limits: never clicks the final Submit button, never solves CAPTCHAs, never creates accounts,
+never types passwords. At each of those points it pauses and tells you what's needed.
+"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import date
+
+from docx import Document
+from rich.console import Console
+
+from . import paths
+from .answers import Answerer
+from .formfill import (FillReport, decline_cookies, fill_page, has_captcha, has_password_field, safe_click,
+                       wait_for_login_or_form)
+from .tracker import Tracker, backup, to_date
+
+console = Console()
+
+
+class SkipJob(Exception):
+    pass
+
+
+class QuitAll(Exception):
+    pass
+
+
+def ask(prompt: str) -> str:
+    """Wait for you in the terminal. Enter = continue, s = skip this job, q = stop for today."""
+    ans = input(f"\n👉 {prompt}\n   [Enter] continue · [s] skip this job · [q] quit: ").strip().lower()
+    if ans == "q":
+        raise QuitAll()
+    if ans == "s":
+        raise SkipJob()
+    return ans
+
+
+# ------------------------------------------------------------------ data for a job
+def load_application(job_id: str) -> tuple[dict, "Path"] | None:
+    for meta in paths.APPLICATIONS.glob("*/job.json"):
+        try:
+            d = json.loads(meta.read_text())
+        except json.JSONDecodeError:
+            continue
+        if d.get("job_id") == job_id:
+            return d, meta.parent
+    return None
+
+
+def cover_letter_text(folder) -> str:
+    docx = next(folder.glob("*Cover_Letter*.docx"), None)
+    if not docx:
+        return ""
+    paras = [p.text for p in Document(docx).paragraphs]
+    start = next((i for i, t in enumerate(paras) if t.strip().lower().startswith("dear")), 0)
+    return "\n\n".join(t for t in paras[start:] if t.strip())
+
+
+def report_to_terminal(rep: FillReport):
+    if rep.filled:
+        names = list(dict.fromkeys(l[:30] for l, _, _ in rep.filled))
+        console.print(f"   [green]✓ Filled {len(names)} field(s)[/]: " + ", ".join(names[:14]) + (" …" if len(names) > 14 else ""))
+    for key, label in rep.uploads:
+        console.print(f"   [green]✓ Uploaded {'cover letter' if key == 'cover' else 'resume'}[/] ({label[:40]})")
+    if rep.eeo:
+        console.print(f"   [cyan]• Demographic questions left for you:[/] " + "; ".join(x[:40] for x in rep.eeo[:6]))
+    if rep.consent:
+        console.print(f"   [cyan]• Consent/terms boxes left for you:[/] " + "; ".join(x[:40] for x in rep.consent[:4]))
+    req = rep.required_unsure()
+    opt = rep.optional_unsure()
+    if req:
+        console.print("   [bold yellow]⚠ Required fields I couldn't confidently fill:[/]")
+        for l in req[:15]:
+            console.print(f"      – {l[:90]}")
+    if opt:
+        console.print(f"   [dim]Optional fields left blank: {', '.join(l[:25] for l in opt[:8])}[/]")
+
+
+def check_blockers(page, company: str, tracker: Tracker, account_key: str, captcha_only_if_no_form=True):
+    """Login / CAPTCHA → hand control to you. A CAPTCHA *widget* next to a form is handled at the end
+    (you tick it just before submitting); a CAPTCHA that blocks the page is handled now."""
+    form_visible = page.locator("input:visible, textarea:visible").count() > 2
+    if has_captcha(page) and not (captcha_only_if_no_form and form_visible):
+        console.print("   [bold red]🛑 CAPTCHA / human check on screen.[/] I never solve these.")
+        ask("Complete it in the browser, then press Enter.")
+    if has_password_field(page):
+        console.print(f"   [bold yellow]🔐 Sign-in page for {company}.[/] I never type passwords or create accounts.")
+        console.print(f"      Sign in — or click Create Account and use [bold]{paths.load_profile()['personal']['email']}[/] — in the browser.")
+        ask("Press Enter once you're signed in and see the application.")
+        if account_key and not fresh_tracker().accounts().get(account_key, False):
+            if input(f"   Mark '{account_key}' as created on the Accounts tab? [Y/n]: ").strip().lower() in ("", "y", "yes"):
+                mark_account_created(tracker, account_key)
+
+
+def fresh_tracker() -> Tracker:
+    """Re-read the tracker from disk right before any change, so edits you made in Excel
+    while `apply` was running are never overwritten by an older copy."""
+    from .tracker import wait_until_closed
+    wait_until_closed(paths.TRACKER)
+    return Tracker(paths.TRACKER)
+
+
+def mark_account_created(tracker: Tracker, key: str):
+    tracker = fresh_tracker()
+    ws, col = tracker.wb["Accounts"], tracker.acols
+    for r in range(2, ws.max_row + 1):
+        if str(ws.cell(r, col["Account Key"]).value or "").strip() == key:
+            if str(ws.cell(r, col["Account Created"]).value or "").strip().lower() != "yes":
+                ws.cell(r, col["Account Created"], "Yes")
+                if not ws.cell(r, col["Email Used"]).value:
+                    ws.cell(r, col["Email Used"], paths.load_profile()["personal"]["email"])
+                c = ws.cell(r, col["Date Created"], date.today())
+                c.number_format = "mm/dd/yy"
+            break
+    tracker.save()
+
+
+# ------------------------------------------------------------------ portal flows
+def fill_single_page(page, answerer, files, tracker, company, account_key) -> FillReport:
+    """Greenhouse, Lever, Ashby, SmartRecruiters and most company sites: one long form."""
+    check_blockers(page, company, tracker, account_key)
+    # Lever/Ashby job pages sometimes show the description first with an "Apply" link
+    for txt in ("Apply for this job", "Apply to this job", "Apply now", "I'm interested"):
+        btn = page.get_by_role("link", name=re.compile(txt, re.I)).or_(page.get_by_role("button", name=re.compile(txt, re.I)))
+        if btn.count() and page.locator("input[type=file]").count() == 0:
+            safe_click(btn.first)
+            page.wait_for_load_state("domcontentloaded")
+            page.wait_for_timeout(1500)
+            break
+    rep = fill_page(page, answerer, files)
+    page.wait_for_timeout(800)
+    fill_page(page, answerer, files, rep)          # second pass: fields that appear after earlier answers
+    return rep
+
+
+def step_name(page) -> str:
+    """The current Workday step (e.g. "My Experience") — not the job title, which is also an <h2>."""
+    try:
+        return (page.evaluate("""() => {
+            const sel = ['[data-automation-id="progressBarActiveStep"]', '[aria-current="step"]',
+                         '[data-automation-id="applyFlowPage"] h2', 'main h2'];
+            for (const s of sel) { const e = document.querySelector(s); if (e && e.innerText.trim()) return e.innerText; }
+            return ''; }""") or "").strip()
+    except Exception:
+        return ""
+
+
+WD_NEXT = '[data-automation-id="bottom-navigation-next-button"], [data-automation-id="pageFooterNextButton"]'
+
+
+def fill_workday(page, answerer, files, tracker, company, account_key) -> FillReport:
+    total = FillReport()
+    page.wait_for_timeout(2500)
+    decline_cookies(page)
+    # Start screen: first time with this company → "Autofill with Resume" (Workday reads your resume);
+    # once you've applied there before → "Use My Last Application".
+    has_account = bool(account_key) and Tracker(paths.TRACKER).accounts().get(account_key, False)
+    order = (("Use My Last Application", "Autofill with Resume", "Apply Manually") if has_account
+             else ("Autofill with Resume", "Apply Manually", "Use My Last Application"))
+    for name in order:
+        b = page.get_by_role("button", name=re.compile(name, re.I)).or_(page.get_by_role("link", name=re.compile(name, re.I)))
+        if b.count():
+            safe_click(b.first)
+            page.wait_for_timeout(2500)
+            break
+    wait_for_login_or_form(page, 12)
+    check_blockers(page, company, tracker, account_key)
+    page.wait_for_timeout(1500)
+
+    reviewed_experience = False
+    for _ in range(14):
+        page.wait_for_timeout(1500)
+        check_blockers(page, company, tracker, account_key)
+        heading = ""
+        try:
+            # The current step's name (e.g. "My Experience") — not the job title, which is also an <h2>.
+            heading = step_name(page)
+        except Exception:
+            pass
+        nxt = page.locator(WD_NEXT)
+        next_text = nxt.first.inner_text(timeout=3000).strip() if nxt.count() else ""
+        console.print(f"   [bold]Workday step:[/] {heading.strip()[:60] or '(page)'}")
+        if re.search(r"^\s*submit", next_text, re.I) or re.search(r"review", heading, re.I):
+            total.reached_review = True
+            return total                            # Review page — stop here for you
+
+        rep = fill_page(page, answerer, files)
+        page.wait_for_timeout(600)
+        fill_page(page, answerer, files, rep)
+        total.merge(rep)
+        report_to_terminal(rep)
+
+        need_you = []
+        if re.search(r"experience", heading, re.I) and not reviewed_experience:
+            need_you.append("Check the Work Experience / Education entries Workday read from your resume "
+                            "(compare with profile.yaml), and add anything missing.")
+            reviewed_experience = True
+        if re.search(r"voluntary|disclos|self.?identif", heading, re.I) or rep.eeo or rep.consent:
+            need_you.append("Answer the demographic questions and tick any terms/consent boxes yourself.")
+        if rep.required_unsure():
+            need_you.append("Fill the required fields listed above.")
+        if need_you:
+            for n in need_you:
+                console.print(f"   [yellow]→ {n}[/]")
+            ask("Do that in the browser (don't click Save and Continue — I will), then press Enter.")
+
+        if not nxt.count():
+            ask("I can't find Workday's 'Save and Continue' button. Move to the next page yourself, then press Enter.")
+            continue
+        before = heading
+        if not safe_click(nxt.first):
+            total.reached_review = True
+            return total                            # it's the Submit button — stop
+        page.wait_for_timeout(3000)
+        after = step_name(page)
+        if after == before:                         # Workday didn't move on — something on the page is missing
+            errs = page.locator('[data-automation-id*="error" i]:visible, [role=alert]:visible')
+            msgs = [t.strip()[:90] for t in errs.all_inner_texts()[:6] if t.strip()]
+            console.print("   [bold yellow]Workday didn't move to the next page.[/]" +
+                          ("" if not msgs else " It says: " + "; ".join(msgs)))
+            ask("Fix what's highlighted in the browser and click 'Save and Continue' YOURSELF, "
+                "then press Enter here once the next page is showing.")
+    console.print("   [yellow]I stopped after many pages without reaching Review.[/]")
+    return total
+
+
+# ------------------------------------------------------------------ main loop
+def apply(only: str | None = None):
+    from playwright.sync_api import sync_playwright
+
+    profile = paths.load_profile()
+    if not paths.TRACKER.exists():
+        console.print("No tracker yet — run ./jobs run first.")
+        return
+    backup(paths.TRACKER, paths.BACKUPS)
+    tracker = Tracker(paths.TRACKER)
+    accounts = tracker.accounts()
+    today = date.today()
+
+    rows = [r for r in tracker.job_rows() if str(r["Status"] or "").strip() == "Prepared"]
+    if only:
+        rows = [r for r in rows if only.lower() in f"{r['Company']} {r['Role']}".lower()]
+    rows.sort(key=lambda r: (to_date(r["Deadline"]) or date(2100, 1, 1), -(r["Fit Score"] or 0)))
+    if not rows:
+        console.print("No jobs with Status = Prepared. Run ./jobs run first (or check your filter).")
+        return
+
+    console.rule(f"[bold]Apply — {len(rows)} prepared job(s), earliest deadline first")
+    console.print("I fill each form and stop before the final Submit. You review and click Submit yourself.\n"
+                  "[bold]Keep this terminal visible — whenever Chrome seems to be waiting, look here: "
+                  "I'll be asking you something.[/]")
+    paths.BROWSER_PROFILE.mkdir(exist_ok=True)
+    submitted = 0
+    with sync_playwright() as pw:
+        ctx = pw.chromium.launch_persistent_context(
+            str(paths.BROWSER_PROFILE), channel="chrome", headless=False, no_viewport=True,
+            args=["--start-maximized"], accept_downloads=False)
+        page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        try:
+            for i, row in enumerate(rows, 1):
+                found = load_application(str(row["Job ID"]))
+                dl = to_date(row["Deadline"])
+                console.rule(f"[{i}/{len(rows)}] {row['Company']} — {row['Role'][:60]}")
+                console.print(f"   Country: {row['_tab']} · Portal: {row['Portal']} · "
+                              f"Deadline: {dl.strftime('%m/%d/%y') if dl else 'not listed'} · Fit: {row['Fit Score']}")
+                if not found:
+                    console.print("   [yellow]No application folder found for this job — skipping. "
+                                  "(Run ./jobs run to draft it.)[/]")
+                    continue
+                job, folder = found
+                job["_cover_letter_text"] = cover_letter_text(folder)
+                files = {"resume": paths.resume_path(profile, job.get("resume") or "Kelley"),
+                         "cover": folder / job.get("cover_letter_file", "")}
+                files = {k: v for k, v in files.items() if v.exists() and v.is_file()}
+                acct = str(row.get("Account Key") or "")
+                if acct and not accounts.get(acct, False):
+                    console.print(f"   [cyan]This portal needs an account ({acct}). I'll pause at the sign-in page.[/]")
+                console.print(f"   Files: {', '.join(p.name for p in files.values())}")
+                console.print(f"   Answers I'll use: {folder.relative_to(paths.ROOT)}/answers.txt")
+                try:
+                    try:   # show the posting in Chrome while you decide (instead of a blank page)
+                        page.goto(job.get("url") or job.get("apply_url"), wait_until="domcontentloaded", timeout=45000)
+                        decline_cookies(page)
+                    except Exception:
+                        pass
+                    ask("Chrome is showing this job's posting. Ready to start the application?")
+                    url = job.get("apply_url") or job.get("url")
+                    page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                    page.wait_for_timeout(2000)
+                    decline_cookies(page)
+                    answerer = Answerer(profile, job, row["Portal"])
+                    if row["Portal"] == "Workday" or "myworkday" in url:
+                        rep = fill_workday(page, answerer, files, tracker, row["Company"], acct)
+                        if not getattr(rep, "reached_review", False):
+                            console.print("   [bold yellow]⚠ I did NOT reach the Review page.[/] Finish the remaining "
+                                          "pages yourself in Chrome before submitting.")
+                    else:
+                        rep = fill_single_page(page, answerer, files, tracker, row["Company"], acct)
+                        report_to_terminal(rep)
+                    check_blockers(page, row["Company"], tracker, acct)
+                    if has_captcha(page):
+                        console.print("   [cyan]• There's a human-check (CAPTCHA) on the page — you'll need to complete "
+                                      "it yourself before submitting.[/]")
+
+                    console.print("\n   [bold green]🟢 Stopped before the final Submit.[/] Please review EVERYTHING in the "
+                                  "browser — especially anything listed above — then click Submit yourself.")
+                    console.print(f"   Drafted answers to copy/paste if needed: {folder.relative_to(paths.ROOT)}/answers.txt")
+                    ask("After you've clicked Submit (or decided not to), press Enter.")
+                    confirm = input("   Did you click Submit AND see the company's confirmation message?\n"
+                                    "   Type  submitted  to mark it Submitted (anything else keeps it Prepared): ")
+                    if confirm.strip().lower() == "submitted":
+                        tracker = fresh_tracker()
+                        fresh = tracker.find_row(str(row["Job ID"]))
+                        if fresh and tracker.set_status(fresh["_tab"], fresh["_row"], "Submitted",
+                                                        only_if=("Prepared",), submitted_on=today):
+                            tracker.save()
+                            submitted += 1
+                            console.print(f"   [green]✓ Marked Submitted ({today:%m/%d/%y}).[/]")
+                        else:
+                            console.print("   [yellow]Status was changed by hand — left as is.[/]")
+                    else:
+                        console.print("   Left as Prepared — it'll come up again next time.")
+                except SkipJob:
+                    console.print("   Skipped for now (still Prepared).")
+                    continue
+        except QuitAll:
+            console.print("\nStopping for today.")
+        finally:
+            try:   # never yank the browser away while you might still be working in it
+                input("\n👉 Press Enter to close the Chrome window (finish anything you're doing in it first): ")
+            except (EOFError, KeyboardInterrupt):
+                pass
+            try:
+                ctx.close()
+            except Exception:
+                pass          # Chrome was already closed — that's fine
+    console.rule("[bold]Done")
+    console.print(f"{submitted} application(s) marked Submitted. Run ./jobs status to see your pipeline.")

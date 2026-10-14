@@ -1,0 +1,303 @@
+"""Generic form reading + filling with Playwright, plus the safety guards.
+
+SAFETY: `safe_click` refuses to click anything that looks like a final submit button. The assistant
+never types into password fields and never touches CAPTCHAs — it pauses and hands control to you.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+from .answers import SKIP_CONSENT, SKIP_EEO, Answer, Answerer, pick_option
+
+SUBMIT_RE = re.compile(r"^\s*(submit|send|finish|complete)\b|submit (my |your )?application|send application|"
+                       r"complete application|^\s*apply\s*$", re.I)
+
+SCAN_JS = r"""
+() => {
+  const vis = el => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+    const t = (el.getAttribute('type') || '').toLowerCase();
+    if ((t === 'radio' || t === 'checkbox') && (parseFloat(s.opacity) === 0 || r.width <= 2)) {
+      const host = (el.labels && el.labels[0]) || el.parentElement;            // custom-drawn circles/boxes
+      if (!host) return false; const hr = host.getBoundingClientRect();
+      return hr.width > 2 && hr.height > 2 && getComputedStyle(host).visibility !== 'hidden'; }
+    if (el.getAttribute('aria-hidden') === 'true' || parseFloat(s.opacity) === 0) return false;   // hidden helper inputs
+    return r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const clean = t => (t || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const byIds = ids => ids.split(/\s+/).map(i => document.getElementById(i)).filter(Boolean).map(e => e.innerText).join(' ');
+  const placeholderish = t => /^(select|choose|search|type)\b.{0,15}$/i.test(t);
+  function labelOf(el) {
+    if (el.labels && el.labels.length) { const t = clean([...el.labels].map(l => l.innerText).join(' ')); if (t && !placeholderish(t)) return t; }
+    if (el.getAttribute('aria-labelledby')) {
+      const t = clean(byIds(el.getAttribute('aria-labelledby'))
+        .split(/\n/).filter(x => !placeholderish(x.trim())).join(' '));
+      if (t && !placeholderish(t)) return t; }
+    if (el.getAttribute('aria-label')) return clean(el.getAttribute('aria-label'));
+    const fs = el.closest('fieldset'); if (fs) { const lg = fs.querySelector('legend'); if (lg && clean(lg.innerText)) return clean(lg.innerText); }
+    let p = el.parentElement;
+    for (let i = 0; i < 5 && p; i++, p = p.parentElement) {
+      const lab = p.querySelector('label, legend, [class*="label" i]:not([class*="placeholder" i]), [data-automation-id*="label" i]');
+      if (lab && !lab.contains(el) && clean(lab.innerText) && !placeholderish(clean(lab.innerText))) return clean(lab.innerText);
+    }
+    return clean(el.getAttribute('placeholder') || el.name || el.id);
+  }
+  function groupLabel(el) {
+    const g = el.closest('fieldset, [role=radiogroup], [role=group]');
+    if (g) {
+      if (g.getAttribute('aria-labelledby')) { const t = byIds(g.getAttribute('aria-labelledby')); if (clean(t)) return clean(t); }
+      const lg = g.querySelector('legend'); if (lg) return clean(lg.innerText);
+      if (g.getAttribute('aria-label')) return clean(g.getAttribute('aria-label'));
+    }
+    let p = el.parentElement;
+    for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
+      if (p.querySelectorAll('input[type=' + el.type + ']').length > 1) {
+        const lab = p.querySelector('label:not(:has(input)), legend, [class*="label" i], p, span');
+        if (lab && clean(lab.innerText)) return clean(lab.innerText);
+      }
+    }
+    return labelOf(el);
+  }
+  const out = [];
+  const els = document.querySelectorAll('input, textarea, select, [role=combobox], button[aria-haspopup=listbox]');
+  for (const el of els) {
+    const type = (el.getAttribute('type') || '').toLowerCase();
+    if (['hidden', 'submit', 'button', 'image', 'reset', 'password'].includes(type)) continue;
+    if (el.tagName === 'INPUT' && el.getAttribute('role') === 'combobox' && el.closest('[data-ja-id]')) continue;
+    if (type !== 'file' && !vis(el)) continue;
+    if (!el.dataset.jaId) el.dataset.jaId = 'ja' + (window.__jaN = (window.__jaN || 0) + 1);
+    const isRadio = type === 'radio';
+    const label = (isRadio || type === 'checkbox') ? groupLabel(el) : labelOf(el);
+    const own = isRadio || type === 'checkbox' ? clean((el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('aria-label') || el.value) : '';
+    out.push({
+      id: el.dataset.jaId, tag: el.tagName.toLowerCase(), type, role: el.getAttribute('role') || '',
+      label, own, name: el.name || '', elid: el.id || '',
+      required: !!(el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(label)),
+      value: (el.tagName === 'BUTTON' ? '' : (el.value || '')), checked: !!el.checked,
+      buttonText: el.tagName === 'BUTTON' ? clean(el.innerText) : '',
+      options: el.tagName === 'SELECT' ? [...el.options].map(o => clean(o.text)) : [],
+    });
+  }
+  return out;
+}
+"""
+
+
+@dataclass
+class FillReport:
+    filled: list = field(default_factory=list)       # (label, value, why)
+    eeo: list = field(default_factory=list)
+    consent: list = field(default_factory=list)
+    unsure: list = field(default_factory=list)       # (label, required)
+    uploads: list = field(default_factory=list)
+    reached_review: bool = False
+
+    def merge(self, other: "FillReport"):
+        for k in ("filled", "eeo", "consent", "unsure", "uploads"):
+            seen = {str(x) for x in getattr(self, k)}
+            getattr(self, k).extend(x for x in getattr(other, k) if str(x) not in seen)
+
+    def _done(self):
+        return {l for l, _, _ in self.filled}
+
+    def required_unsure(self):
+        return list(dict.fromkeys(l for l, req in self.unsure if req and l not in self._done()))
+
+    def optional_unsure(self):
+        return list(dict.fromkeys(l for l, req in self.unsure if not req and l not in self._done()))
+
+
+# ------------------------------------------------------------------ detection
+def has_password_field(page) -> bool:
+    try:
+        return page.locator("input[type=password]:visible").count() > 0
+    except Exception:
+        return False
+
+
+def has_captcha(page) -> bool:
+    try:
+        for f in page.frames:
+            if re.search(r"recaptcha/api2/(anchor|bframe)|hcaptcha\.com|challenges\.cloudflare\.com", f.url or ""):
+                # an *invisible* reCAPTCHA badge isn't a challenge — only count visible challenge frames
+                el = f.frame_element()
+                box = el.bounding_box() if el else None
+                if box and box["width"] > 60 and box["height"] > 60:
+                    return True
+        txt = page.locator("body").inner_text(timeout=2000)[:5000].lower()
+        return bool(re.search(r"verify you are (a )?human|i'm not a robot|security check", txt))
+    except Exception:
+        return False
+
+
+def decline_cookies(page):
+    """Cookie banners: always choose the most private option. Never clicks 'Accept'."""
+    try:
+        btn = page.get_by_role("button", name=re.compile(
+            r"^\s*(decline|decline all|reject all|reject|reject all cookies|only necessary|necessary only|"
+            r"use necessary cookies only|reject non-essential)\s*$", re.I))
+        if btn.count():
+            btn.first.click(timeout=3000)
+            page.wait_for_timeout(500)
+    except Exception:
+        pass
+
+
+def wait_for_login_or_form(page, seconds: int = 10) -> bool:
+    """Workday loads in stages. Returns True if a sign-in box is showing."""
+    for _ in range(seconds * 2):
+        if has_password_field(page):
+            return True
+        if page.locator("input:visible, textarea:visible, input[type=file]").count() > 1:
+            return has_password_field(page)
+        page.wait_for_timeout(500)
+    return has_password_field(page)
+
+
+def safe_click(locator, what: str = "") -> bool:
+    """Click — unless it looks like a final submit button. Returns False if refused."""
+    try:
+        text = (locator.inner_text(timeout=2000) or locator.get_attribute("value") or "").strip()
+    except Exception:
+        text = ""
+    if SUBMIT_RE.search(text) and not re.search(r"apply manually|autofill|use my last|apply with", text, re.I):
+        return False
+    locator.click(timeout=8000)
+    return True
+
+
+# ------------------------------------------------------------------ filling
+def _pick_dropdown(page, loc, answer: Answer) -> bool:
+    """Custom dropdowns (Workday buttons, React-select comboboxes). Tries simpler searches until an option
+    that contains every key word of the answer appears; then reads the field back to confirm."""
+    def close():
+        try:
+            page.keyboard.press("Escape")
+        except Exception:
+            pass
+
+    try:
+        tag = loc.evaluate("e => e.tagName")
+        words = re.findall(r"[A-Za-z0-9'&.+-]+", answer.value)
+        queries = [answer.value] if answer.yes_no else [" ".join(words[:2]), words[0] if words else "", ""]
+        if tag != "INPUT":
+            queries = [""]
+        for q in dict.fromkeys(queries):
+            loc.click(timeout=5000)
+            page.wait_for_timeout(400)
+            if tag == "INPUT":
+                loc.fill("")
+                if q:
+                    loc.type(q, delay=25)
+                page.wait_for_timeout(1800)          # async search boxes (school, city) need a moment
+            opts = page.locator("[role=option]:visible")
+            texts = [t.strip() for t in opts.all_inner_texts()][:300]
+            choice = pick_option(texts, answer) if texts else None
+            if choice is None:
+                close()
+                continue
+            opts.nth(texts.index(choice)).click(timeout=5000)
+            page.wait_for_timeout(500)
+            if page.locator("[role=option]:visible").count() and tag != "INPUT":
+                close()                              # a sub-menu opened (e.g. Workday "How did you hear") — not chosen
+                return False
+            shown = loc.evaluate("""(e, typed) => { let p = e; for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
+                const vals = [...p.querySelectorAll('input')].map(x => x.value).filter(v => v && v !== typed);
+                const t = ((p.innerText || '') + ' ' + vals.join(' ')).trim();
+                if (t) return t; } return ''; }""", q).lower()
+            c = choice.strip().lower()
+            return bool(shown) and (c[:25] in shown or (len(shown) >= 2 and shown in c))
+        return False
+    except Exception:
+        close()
+        return False
+
+
+def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None = None) -> FillReport:
+    """One pass over every visible field on the page. Never overwrites a value that's already there."""
+    report = report or FillReport()
+    fields = page.evaluate(SCAN_JS)
+    done_groups = set()
+    for f in fields:
+        loc = page.locator(f'[data-ja-id="{f["id"]}"]')
+        label = f["label"]
+        typ, tag = f["type"], f["tag"]
+
+        # ---- file uploads
+        if typ == "file":
+            key = "cover" if re.search(r"cover", f"{label} {f['name']} {f['elid']}", re.I) else "resume"
+            path = files.get(key)
+            if path and (key, label) not in report.uploads:
+                try:
+                    loc.set_input_files(str(path))
+                    report.uploads.append((key, label))
+                    page.wait_for_timeout(1200)
+                except Exception:
+                    report.unsure.append((f"Upload: {label or key}", True))
+            continue
+
+        kind = ("textarea" if tag == "textarea" else "select" if tag == "select" else
+                "radio" if typ == "radio" else "checkbox" if typ == "checkbox" else
+                "dropdown" if (f["role"] == "combobox" or tag == "button") else "text")
+
+        if kind == "radio":
+            if f["name"] in done_groups:
+                continue
+            done_groups.add(f["name"])
+        if kind in ("text", "textarea") and f["value"].strip():
+            # Already filled (by you or the portal). Only exception: same text in different capitals,
+            # e.g. Workday's resume autofill typing "JANE DOE" — fix it to your profile's casing.
+            ans = answerer.answer_for(label, kind, f["options"])
+            cur = f["value"].strip()
+            same_phone = (isinstance(ans, Answer) and re.search(r"phone|mobile", label, re.I) and
+                          re.sub(r"\D", "", cur).endswith(re.sub(r"\D", "", ans.value)[-10:]) and cur != ans.value)
+            if isinstance(ans, Answer) and ans.value and cur != ans.value and (
+                    cur.lower() == ans.value.strip().lower() or same_phone):
+                try:
+                    loc.fill(ans.value, timeout=5000)
+                    report.filled.append((label, ans.value, "fixed format"))
+                except Exception:
+                    report.unsure.append((label, f["required"]))
+            continue
+        if kind == "select" and f["value"] and not re.match(r"^\s*(select|choose|--)?\s*$", f["value"], re.I):
+            continue
+        if kind == "dropdown" and tag == "button" and f["buttonText"] and not re.search(r"select one|^select", f["buttonText"], re.I):
+            continue
+
+        ans = answerer.answer_for(label, kind, f["options"])
+        if ans == SKIP_EEO:
+            report.eeo.append(label)
+            continue
+        if ans == SKIP_CONSENT or kind == "checkbox":
+            if ans == SKIP_CONSENT:
+                report.consent.append(label)
+            elif label not in done_groups:
+                done_groups.add(label)
+                report.unsure.append((f"Tick-boxes: {label}", f["required"] or "*" in label))
+            continue
+        if ans is None or not ans.value:
+            report.unsure.append((label, f["required"]))
+            continue
+        try:
+            ok = True
+            if kind in ("text", "textarea"):
+                loc.fill(ans.value, timeout=5000)
+            elif kind == "select":
+                choice = pick_option(f["options"], ans)
+                ok = bool(choice) and bool(loc.select_option(label=choice, timeout=5000))
+            elif kind == "radio":
+                radios = page.locator(f'input[type=radio][name="{f["name"]}"]') if f["name"] else loc
+                own = [r.get("own", "") for r in fields if r["type"] == "radio" and r["name"] == f["name"]]
+                choice = pick_option(own, ans)
+                ok = choice is not None
+                if ok:
+                    radios.nth(own.index(choice)).check(timeout=5000, force=True)
+            elif kind == "dropdown":
+                ok = _pick_dropdown(page, loc, ans)
+            if ok:
+                shown = ans.value if len(ans.value) < 60 else ans.value[:57] + "..."
+                report.filled.append((label, shown, ans.why))
+            else:
+                report.unsure.append((label, f["required"]))
+        except Exception:
+            report.unsure.append((label, f["required"]))
+    return report
