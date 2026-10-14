@@ -95,7 +95,7 @@ SCAN_JS = r"""
           if (words.length > 10) return t.slice(0, 200); }
         return ''; })(),
       prompt: !!el.closest('[data-automation-id="multiselectInputContainer"]') || el.getAttribute('data-automation-id') === 'searchBox',
-      inSection: !!el.closest('[data-ja-wx], [data-ja-ed], [data-automation-id^="workExperience"], [data-automation-id^="education"]'),
+      inSection: !!el.closest('[data-ja-wx], [data-ja-ed], [data-automation-id^="workExperience"], [data-automation-id^="education"], [data-automation-id="formField-skills"]'),
       options: el.tagName === 'SELECT' ? [...el.options].map(o => clean(o.text)) : [],
     });
   }
@@ -265,7 +265,16 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
                 loc.fill("")
                 if q:
                     loc.type(q, delay=25)
+                    if _is_workday_prompt(loc):
+                        page.keyboard.press("Enter")     # Workday search boxes only search when you press Enter
                 page.wait_for_timeout(600)
+                if _is_workday_prompt(loc) and _has_pill(loc):
+                    shown = loc.evaluate("""e => { let p = e; for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
+                        const s = [...p.querySelectorAll('[data-automation-id*="selectedItem" i]')].map(x => x.innerText).join(' | ');
+                        if (s) return s; } return ''; }""")
+                    if pick_option([t.strip() for t in shown.split("|")], answer):   # Enter already chose the right one
+                        close()
+                        return True
             wait_for_options(page, 3.0 if tag == "INPUT" else 2.5)     # async lists need a moment
             opts = page.locator("[role=option]:visible")
             texts = [t.strip() for t in opts.all_inner_texts()][:300]

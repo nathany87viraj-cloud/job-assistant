@@ -51,6 +51,11 @@ def test_my_experience(page):
     proctor = [r for r in rows if r[0] == "Accounting Proctor"]
     assert proctor == [["Accounting Proctor", "2025", "02"]]                 # wrong date corrected, no duplicate
     assert not any(n.startswith("?") for n in notes), notes
+    skills = page.evaluate("""() => [...document.querySelectorAll('[data-automation-id=formField-skills] [data-automation-id=selectedItem]')]
+        .map(p => p.textContent.trim())""")
+    assert skills == ["Microsoft Excel", "Pivot Tables", "Power Query", "Microsoft Power BI", "Microsoft Access",
+                      "R (Programming Language)", "Financial Statement Analysis", "Data Analysis"], skills
+    assert "Python (Programming Language)" not in skills and "Excellent Communication" not in skills
 
 
 def test_my_information_menus(page):

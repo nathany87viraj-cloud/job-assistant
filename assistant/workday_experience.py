@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from difflib import SequenceMatcher
 
-from .answers import Answer
+from .answers import Answer, pick_option
 from .formfill import _pick_dropdown, set_checked
 
 MONTHS = {m: i for i, m in enumerate(
@@ -269,6 +269,49 @@ def _fix_field_of_study(page, pan, edu: dict) -> list[str]:
         return ["⚠ Field of Study NOT checked — please make it Finance"]
 
 
+SKILLS_SEL = ('[data-automation-id="formField-skills"] input, [data-automation-id="formField-skillsPrompt"] input, '
+              'input[id$="--skills"], input[id^="skills"]')
+
+
+def fill_skills(page, profile: dict) -> list[str]:
+    """Workday 'Skills' box: add each skill from profile.yaml (skills.form_skills) — type, Enter, pick, verify."""
+    wanted = (profile.get("skills") or {}).get("form_skills") or []
+    box_input = page.locator(SKILLS_SEL)
+    if not wanted or not box_input.count():
+        return []
+    inp = box_input.first
+
+    def pills():
+        return [t.strip() for t in inp.evaluate("""e => { const b = e.closest('[data-automation-id^="formField"]') || e.parentElement;
+            return [...b.querySelectorAll('[data-automation-id="selectedItem"]')].map(x => x.innerText); }""")]
+
+    added, missing = [], []
+    for entry in wanted:
+        names = [n.strip() for n in str(entry).split("|") if n.strip()]
+        have = pills()
+        if any(pick_option(have, Answer(n)) for n in names):
+            continue                                        # already there
+        before, got = len(have), None
+        for n in names:                                    # search each name the site might use
+            _pick_dropdown(page, inp, Answer(n))
+            page.wait_for_timeout(300)
+            if len(pills()) > before:
+                got = pills()[-1]
+                break
+        if got:
+            added.append(got)
+        else:
+            missing.append(names[0])
+    out = []
+    if added:
+        out.append("✓ Skills: added " + ", ".join(added))
+    if missing:
+        out.append("! Skills not found in this site's list (add yourself if you like): " + ", ".join(missing))
+    if not out:
+        out.append("✓ Skills: already listed")
+    return out
+
+
 def fill_experience(page, profile: dict) -> list[str]:
     """Returns human-readable lines describing what was fixed / added / needs your eye."""
     notes = []
@@ -381,4 +424,8 @@ def fill_experience(page, profile: dict) -> list[str]:
                          (f"fixed {', '.join(ch)}" if ch else "already correct"))
         else:
             notes.append("? Couldn't find or add the Education entry — please fill Indiana University yourself")
+    try:
+        notes += fill_skills(page, profile)
+    except Exception:
+        notes.append("? Couldn't add Skills automatically — please add them yourself")
     return notes

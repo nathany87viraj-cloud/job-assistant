@@ -13,12 +13,18 @@
       <button aria-haspopup="listbox" data-automation-id="degree" onclick="openList(this, ['High School','Associate Degree','Bachelor of Science (BS)','Master\'s Degree'])">Select One</button></div>
     <div data-automation-id="formField-field-of-study"><label>Field of Study</label>
       <div class="pills"><div data-automation-id="selectedItem">e-Business<span data-automation-id="DELETE_charm" onclick="this.parentElement.remove()">×</span></div></div>
-      <div data-automation-id="multiselectInputContainer"><input data-automation-id="searchBox" oninput="fos(this, ['Finance','Financial Engineering','Accounting'])"></div></div>
+      <div data-automation-id="multiselectInputContainer" data-automation-hiddensearch="true"><input data-automation-id="searchBox" onkeydown="if(event.key==='Enter') fos(this, ['Financial Engineering','Finance','Accounting'])"></div></div>
     <label>Overall Result (GPA) <input data-automation-id="gpa"></label>
     <div data-automation-id="formField-firstYearAttended" style="position:relative"><input data-automation-id="dateSectionYear-input"><div style="position:absolute;inset:0;background:#fff">YYYY</div></div>
     <div data-automation-id="formField-lastYearAttended" style="position:relative"><input data-automation-id="dateSectionYear-input"><div style="position:absolute;inset:0;background:#fff">YYYY</div></div>
   </div>
 </div>
+<div data-automation-id="formField-skills"><label>Type to Add Skills</label>
+  <div class="pills"></div>
+  <div data-automation-id="multiselectInputContainer" data-automation-hiddensearch="true">
+    <input data-automation-id="searchBox" onkeydown="if(event.key==='Enter') fos(this, SKILLS)"></div></div>
+<script>const SKILLS=['Microsoft Excel','Excellent Communication','Pivot Tables','Power Query','Microsoft Power BI','Microsoft Access',
+  'Accessibility Testing','R (Programming Language)','Financial Statement Analysis','Data Analysis','Python (Programming Language)'];</script>
 <ul id="list" role="listbox"></ul>
 <template id="job"><div class="panel">
   <label>Job Title <input data-automation-id="jobTitle"></label>
