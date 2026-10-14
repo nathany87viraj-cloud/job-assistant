@@ -97,6 +97,12 @@ class Answerer:
         l = _norm(label)
         if not l:
             return None
+        numeric = kind == "number"
+        if numeric:
+            kind = "text"
+            if re.search(r"salary|compensation|pay", l):
+                n = self.sa.get("salary_expectation_number")
+                return Answer(str(n), "profile.yaml") if n else None
         if EEO_RE.search(l):
             return self._disclosure(l, options or [])
         if kind in ("checkbox",) or CONSENT_RE.search(l):

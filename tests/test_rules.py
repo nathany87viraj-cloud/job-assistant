@@ -183,3 +183,11 @@ def test_experience_dates_and_matching():
     assert parse_dates("Jun 2022 – Jul 2022") == ((6, 2022), (7, 2022), False)
     assert _similar("NETBULK PTE, LTD", "NetBulk PTE, LTD") > 0.9
     assert _similar("Bloomington, IN", "IU Recreational Sports") < 0.6
+
+
+def test_salary_answers():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    a = Answerer(profile, {"country": "UK"}, "Workday")
+    assert a.answer_for("What are your salary expectations?", "textarea").value == profile["standard_answers"]["salary_expectation"]
+    assert a.answer_for("Desired salary", "number").value == profile["standard_answers"]["salary_expectation_number"]

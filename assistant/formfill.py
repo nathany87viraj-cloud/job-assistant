@@ -275,7 +275,8 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
 
         kind = ("textarea" if tag == "textarea" else "select" if tag == "select" else
                 "radio" if typ == "radio" else "checkbox" if typ == "checkbox" else
-                "dropdown" if (f["role"] == "combobox" or tag == "button" or f.get("prompt")) else "text")
+                "dropdown" if (f["role"] == "combobox" or tag == "button" or f.get("prompt")) else
+                "number" if typ == "number" else "text")
 
         if kind == "radio":
             if f["name"] in done_groups:
@@ -283,7 +284,7 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
             done_groups.add(f["name"])
         if kind == "dropdown" and f.get("prompt") and _has_pill(loc):
             continue                                    # Workday menu already has a choice (grey tag)
-        if kind in ("text", "textarea") and f["value"].strip():
+        if kind in ("text", "textarea", "number") and f["value"].strip():
             # Already filled (by you or the portal). Only exception: same text in different capitals,
             # e.g. Workday's resume autofill typing "JANE DOE" — fix it to your profile's casing.
             ans = answerer.answer_for(label, kind, f["options"])
@@ -320,7 +321,7 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
             continue
         try:
             ok = True
-            if kind in ("text", "textarea"):
+            if kind in ("text", "textarea", "number"):
                 loc.fill(ans.value, timeout=5000)
             elif kind == "select":
                 choice = pick_option(f["options"], ans)
