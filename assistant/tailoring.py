@@ -256,6 +256,7 @@ def standard_answers_text(profile: dict, job: Job) -> str:
         f"Require visa sponsorship now OR in the future? "
         f"{yn(auth.get('requires_sponsorship_now') or auth.get('requires_sponsorship_future'))}",
         f"Earliest start date: {sa.get('earliest_start_date', '')}",
+        f"Notice period: {sa.get('notice_period', '')}",
         f"Graduation date: {sa.get('graduation_date', '')}",
         f"Willing to relocate: {sa.get('willing_to_relocate', '')}",
         f"Willing to travel: {sa.get('willing_to_travel', '')}",
@@ -273,8 +274,13 @@ def draft_application(job: Job, profile: dict, settings: dict) -> tuple[bool, st
     if job.source == "Greenhouse" and not job.questions:
         from .sources.greenhouse import custom_questions
         job.questions = custom_questions(job)
+    # Standard form questions (salary, notice period, visa, start date…) are answered from profile.yaml
+    # by the form filler — never sent to the writer.
+    standard = re.compile(r"salary|ctc|compensation|notice period|start date|available to start|sponsor|visa|"
+                          r"authori[sz]ed to work|right to work|relocat|how did you hear|gpa|phone|email|address|"
+                          r"linkedin|website|previously (worked|employed)|gender|race|ethnic|veteran|disabilit", re.I)
     for q in job.questions:
-        if q["label"] not in questions:
+        if q["label"] not in questions and not standard.search(q["label"]):
             questions.append(q["label"])
 
     data = call_claude(build_prompt(job, profile, questions), settings)

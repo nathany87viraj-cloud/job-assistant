@@ -200,6 +200,7 @@ class Answerer:
             (r"relocation (assistance|package|support|benefit|allowance)|assistance.{0,20}relocat", None),  # yours
             (r"(willing|open|able|prepared).{0,20}relocat|relocat.{0,20}(willing|consider)|^relocat", "Yes"),
             (r"willing to travel|able to travel|\btravel\b", sa.get("willing_to_travel")),
+            (r"notice period", sa.get("notice_period")),
             (r"start date|available to start|earliest (date|start)|when can you start|availability",
              sa.get("earliest_start_date")),
             (r"how did you (hear|find|learn)|where did you (hear|find|learn)|referral source|^source$",

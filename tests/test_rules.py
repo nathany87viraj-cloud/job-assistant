@@ -293,3 +293,10 @@ def test_relocation_and_compact_salary():
     assert a.answer_for("Are you willing to relocate for the position?", "dropdown").value == "Yes"
     usd = profile["standard_answers"]["salary_by_currency"]["USD"]
     assert a.answer_for("What is your desired annual gross base salary?", "text").value == f"${usd:,}"
+
+
+def test_notice_period():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    a = Answerer(profile, {"country": "India"}, "Workday")
+    assert a.answer_for("What is your Official Notice Period ?", "text").value == profile["standard_answers"]["notice_period"]
