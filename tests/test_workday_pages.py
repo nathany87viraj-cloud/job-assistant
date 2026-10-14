@@ -36,6 +36,9 @@ def test_my_experience(page):
     titles = [r[0] for r in rows]
     for job in paths.load_profile()["experience"]:
         assert job["title"] in titles                        # nothing missing
+    fos = page.evaluate("""() => [...document.querySelectorAll('[data-automation-id^=formField-field] [data-automation-id=selectedItem]')]
+        .map(p => p.firstChild.textContent.trim())""")
+    assert fos == ["Finance"], fos                                           # wrong "e-Business" removed
     edu = page.evaluate("""() => { const e = document.querySelector('[data-automation-id=education-1]');
         return [e.querySelector('[data-automation-id=school]').value,
                 ...[...e.querySelectorAll('[data-automation-id=dateSectionYear-input]')].map(i => i.value)]; }""")

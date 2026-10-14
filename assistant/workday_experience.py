@@ -226,6 +226,47 @@ def _add_entry(page, heading: str, anchor_sel: str, attr: str) -> str | None:
     return new[-1] if new else None
 
 
+def _fix_field_of_study(page, pan, edu: dict) -> list[str]:
+    """Field of Study must be your major (Finance). Removes tags Workday's resume reader guessed wrongly
+    (e.g. "e-Business"), adds Finance, and checks the Finance tag is really there."""
+    want = (edu.get("majors") or ["Finance"])[0]
+    allowed = [m.lower() for m in edu.get("majors") or [want]]
+    fos = pan.locator(ED["field"])
+    if not fos.count():
+        return []
+    try:
+        if not fos.first.evaluate("""e => { document.querySelectorAll('[data-ja-fos]').forEach(x => x.removeAttribute('data-ja-fos'));
+              const b = e.closest('[data-automation-id^="formField-field"]') || e.parentElement.parentElement;
+              b.setAttribute('data-ja-fos', '1'); return true; }"""):
+            return ["⚠ Field of Study NOT checked — please make it Finance"]
+        box = page.locator('[data-ja-fos="1"]')
+        pills = lambda: [t.strip() for t in box.locator('[data-automation-id="selectedItem"]').all_inner_texts()]
+        changes = []
+        for _ in range(6):                                     # remove wrong tags one at a time
+            wrong = [t for t in pills() if not any(a in t.lower() or t.lower() in a for a in allowed)]
+            if not wrong:
+                break
+            pill = box.locator('[data-automation-id="selectedItem"]').filter(has_text=wrong[0]).first
+            charm = pill.locator('[data-automation-id="DELETE_charm"], [aria-label*="delete" i], [aria-label*="remove" i]')
+            if charm.count():
+                charm.first.click(timeout=3000)
+            else:
+                pill.click(timeout=3000)
+                page.keyboard.press("Delete")
+            page.wait_for_timeout(400)
+            if wrong[0] in pills():
+                return changes + [f"⚠ Field of Study still shows '{wrong[0]}' — remove it and choose {want}"]
+            changes.append(f"removed '{wrong[0]}'")
+        if not any(want.lower() in t.lower() for t in pills()):
+            _pick_dropdown(page, fos.first, Answer(want))
+            if not any(want.lower() in t.lower() for t in pills()):
+                return changes + [f"⚠ Field of Study NOT set — please choose {want}"]
+            changes.append(f"field of study = {want}")
+        return changes
+    except Exception:
+        return ["⚠ Field of Study NOT checked — please make it Finance"]
+
+
 def fill_experience(page, profile: dict) -> list[str]:
     """Returns human-readable lines describing what was fixed / added / needs your eye."""
     notes = []
@@ -318,13 +359,7 @@ def fill_experience(page, profile: dict) -> list[str]:
                         ch.append("degree")
             except Exception:
                 pass
-            try:
-                fos = pan.locator(ED["field"])
-                if fos.count() and not re.search(r"financ", pan.inner_text(timeout=2000), re.I):
-                    if _pick_dropdown(page, fos.first, Answer(edu.get("majors", ["Finance"])[0])):
-                        ch.append("field of study")
-            except Exception:
-                pass
+            ch.extend(_fix_field_of_study(page, pan, edu))
             try:
                 if _set_text(pan.locator(ED["gpa"]), str(edu.get("gpa", ""))):
                     ch.append("GPA")
