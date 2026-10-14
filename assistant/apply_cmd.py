@@ -30,9 +30,24 @@ class QuitAll(Exception):
     pass
 
 
+def safe_input(prompt: str, default: str = "") -> str:
+    """input() that survives odd keys (e.g. Ctrl+Y then `fg`): re-attaches to the terminal and asks again."""
+    import sys
+    for _ in range(3):
+        try:
+            return input(prompt)
+        except EOFError:
+            try:
+                sys.stdin = open("/dev/tty")
+                print("\n   (Got an unexpected keypress — please answer again.)")
+            except OSError:
+                return default
+    return default
+
+
 def ask(prompt: str) -> str:
     """Wait for you in the terminal. Enter = continue, s = skip this job, q = stop for today."""
-    ans = input(f"\n👉 {prompt}\n   [Enter] continue · [s] skip this job · [q] quit: ").strip().lower()
+    ans = safe_input(f"\n👉 {prompt}\n   [Enter] continue · [s] skip this job · [q] quit: ").strip().lower()
     if ans == "q":
         raise QuitAll()
     if ans == "s":
@@ -93,7 +108,7 @@ def check_blockers(page, company: str, tracker: Tracker, account_key: str, captc
         console.print(f"      Sign in — or click Create Account and use [bold]{paths.load_profile()['personal']['email']}[/] — in the browser.")
         ask("Press Enter once you're signed in and see the application.")
         if account_key and not fresh_tracker().accounts().get(account_key, False):
-            if input(f"   Mark '{account_key}' as created on the Accounts tab? [Y/n]: ").strip().lower() in ("", "y", "yes"):
+            if safe_input(f"   Mark '{account_key}' as created on the Accounts tab? [Y/n]: ", "y").strip().lower() in ("", "y", "yes"):
                 mark_account_created(tracker, account_key)
 
 
@@ -368,7 +383,7 @@ def apply(only: str | None = None):
                                   "browser — especially anything listed above — then click Submit yourself.")
                     console.print(f"   Drafted answers to copy/paste if needed: {folder.relative_to(paths.ROOT)}/answers.txt")
                     ask("After you've clicked Submit (or decided not to), press Enter.")
-                    confirm = input("   Did you click Submit AND see the company's confirmation message?\n"
+                    confirm = safe_input("   Did you click Submit AND see the company's confirmation message?\n"
                                     "   Type  submitted  to mark it Submitted (anything else keeps it Prepared): ")
                     if confirm.strip().lower() == "submitted":
                         tracker = fresh_tracker()
@@ -385,11 +400,22 @@ def apply(only: str | None = None):
                 except SkipJob:
                     console.print("   Skipped for now (still Prepared).")
                     continue
+                except (QuitAll, KeyboardInterrupt):
+                    raise
+                except Exception as e:                     # one job's problem never ends the session
+                    if "closed" in str(e).lower() and "target" in str(e).lower():
+                        console.print("\n   [yellow]Chrome was closed — stopping here. Nothing was marked Submitted.[/]")
+                        raise QuitAll()
+                    console.print(f"\n   [bold red]Something went wrong on this job[/] ({type(e).__name__}: {str(e)[:150]}).\n"
+                                  "   It stays Prepared. Your Chrome window is still open — you can finish this "
+                                  "application by hand.")
+                    ask("Press Enter to go to the next job.")
+                    continue
         except QuitAll:
             console.print("\nStopping for today.")
         finally:
             try:   # never yank the browser away while you might still be working in it
-                input("\n👉 Press Enter to close the Chrome window (finish anything you're doing in it first): ")
+                safe_input("\n👉 Press Enter to close the Chrome window (finish anything you're doing in it first): ")
             except (EOFError, KeyboardInterrupt):
                 pass
             try:
