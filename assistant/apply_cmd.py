@@ -329,7 +329,12 @@ def apply(only: str | None = None):
     accounts = tracker.accounts()
     today = date.today()
 
-    rows = [r for r in tracker.job_rows() if str(r["Status"] or "").strip() == "Prepared"]
+    prepared = [r for r in tracker.job_rows() if str(r["Status"] or "").strip() == "Prepared"]
+    on_hold = [r for r in prepared if str(r.get("Notes") or "").upper().startswith("ON HOLD")]
+    rows = [r for r in prepared if r not in on_hold]
+    if on_hold:
+        console.print(f"[dim]{len(on_hold)} job(s) on hold (Notes start with 'ON HOLD'): "
+                      + ", ".join(sorted({str(r['Company']) for r in on_hold})) + " — skipped.[/]")
     if only:
         rows = [r for r in rows if only.lower() in f"{r['Company']} {r['Role']}".lower()]
     rows.sort(key=lambda r: (to_date(r["Deadline"]) or date(2100, 1, 1), -(r["Fit Score"] or 0)))

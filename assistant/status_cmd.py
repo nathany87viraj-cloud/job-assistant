@@ -48,6 +48,10 @@ def status():
 
     accounts = tracker.accounts()
     prepared = [r for r in rows if str(r["Status"]) == "Prepared"]
+    held = [r for r in prepared if str(r.get("Notes") or "").upper().startswith("ON HOLD")]
+    prepared = [r for r in prepared if r not in held]
+    if held:
+        console.print(f"On hold: {len(held)} — " + "; ".join(f"{r['Company']}: {str(r['Role'])[:40]}" for r in held))
     blocked = [r for r in prepared if tracker.account_needed(r, accounts)]
     console.rule("[bold]Ready to apply")
     console.print(f"{len(prepared)} job(s) Prepared · {len(prepared) - len(blocked)} ready now · "
