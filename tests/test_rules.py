@@ -316,3 +316,13 @@ def test_learned_answers(tmp_path, monkeypatch):
     # a rule from your profile always wins over a learned answer
     save_learned({learn_key("Will you require sponsorship?"): "No"})
     assert a.answer_for("Will you require sponsorship?", "dropdown").value == "Yes"
+
+
+def test_cleanup_rules():
+    for t in ["Global Operations Accelerated Military Development Program",
+              "Point72 Academy 2026 Investment Analyst Program for Experienced Professionals - UK",
+              "Trainee - Recruitment Coordinator", "Talent Acquisition Analyst", "Veterans Fellowship Analyst"]:
+        assert not title_passes(t), t
+    for t in ["2027 Finance Leadership Development Program (FLDP)", "Analyst, Real Estate and Data Centers",
+              "Business Development Analyst - US Wealth"]:
+        assert title_passes(t), t

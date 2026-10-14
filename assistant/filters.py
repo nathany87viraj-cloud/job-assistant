@@ -90,7 +90,10 @@ _EXCLUDE = re.compile(
     r"store|retail|cashier|teller|recruiter|attorney|counsel|paralegal|security officer|"
     r"sales associate|customer service|call cent(er|re)|operator|electrician|welder|"
     r"event|networking|webinar|virtual|insight (day|week|programme|program)|spring (week|insight)|open house|info(rmation)? session|"
-    r"talent (community|pool|network)|expression of interest)\b",
+    r"talent (community|pool|network)|expression of interest|"
+    r"military|veterans?|transitioning service|"                                   # veteran-only programs
+    r"experienced (professionals?|hires?)|lateral|"                                # not entry level
+    r"recruit(ment|ing)|recruiter|talent acquisition|human resources|hr (generalist|coordinator|assistant)|payroll)\b",
     re.I)
 _ROLE = re.compile(
     r"\b(analyst|analysts|associate|consultant|graduate|new grad|rotational|rotation|"
