@@ -30,10 +30,14 @@ CONSENT_RE = re.compile(r"\b(i agree|agree to|terms|privacy (policy|notice)|cons
                         r"electronic signature|e-?signature|i confirm|i understand)\b", re.I)
 
 
+WITHOUT_SPONSOR_RE = re.compile(r"without (the )?(need(ing)? (for|of) |requiring |requirement (for|of) )?"
+                                r"(any |a )?(visa |employer |company |work )?sponsor", re.I)
+YESNO_Q_RE = re.compile(r"^(are|do|does|have|has|is|will|would|can|could|did|were|was|may)\b", re.I)
 AUTH_RE = re.compile(r"authori[sz]ed to work|legally (authorized|eligible|permitted)|right to work|eligible to work|"
                      r"permitted to work|work authori[sz]ation", re.I)
 
 
+COUNTRY_CURRENCY = {"USA": "USD", "UK": "GBP", "Singapore": "SGD", "India": "INR", "Dubai": "AED"}
 PHONE_TYPE_ALTS = ("Mobile Phone", "Cell", "Cell Phone", "Personal Mobile", "Mobile/Cell")
 HEARD_ALTS = ("Careers Website", "Career Website", "Company Career Site", "Company website", "Company Careers Site", "Careers page", "Career site", "Website")
 
@@ -64,6 +68,31 @@ class Answerer:
         if re.search(r"future|now or|at any time|ever|will you (now|ever)|will you require|in the future", label):
             return "Yes" if (now or future) else "No"
         return "Yes" if now else "No"
+
+    def currency(self, label: str = "") -> str:
+        """Currency for this job: from the question's wording first, then the job's country."""
+        t = f"{label} {self.job.get('_currency_hint', '')}"
+        for cur, rx in (("GBP", r"£|\bgbp\b|pound"), ("SGD", r"s\$|\bsgd\b"), ("INR", r"₹|\binr\b|lakh|rupee"),
+                        ("AED", r"\baed\b|dirham"), ("EUR", r"€|\beur\b|euro"), ("USD", r"\busd\b|us\$|\$")):
+            if re.search(rx, t, re.I):
+                return cur
+        return COUNTRY_CURRENCY.get(self.country, "USD")
+
+    def _salary(self, label: str, numeric: bool):
+        cur = self.currency(label)
+        amount = (self.sa.get("salary_by_currency") or {}).get(cur)
+        if not amount:
+            return None                          # no figure for this currency → left for you
+        monthly = bool(re.search(r"month|/\s*mo\b", label, re.I))     # common on UAE forms
+        if monthly:
+            amount = round(amount / 12, -2)
+        if numeric:
+            return Answer(str(int(amount)), f"profile.yaml ({cur}{', monthly' if monthly else ''})")
+        sym = {"USD": "$", "GBP": "£", "SGD": "S$", "INR": "₹", "AED": "AED ", "EUR": "€"}.get(cur, "")
+        note = self.sa.get("salary_note", "")
+        period = "per month" if monthly else "per year"
+        return Answer(f"Around {sym}{int(amount):,} {cur} {period}" + (f", {note}." if note else "."),
+                      f"profile.yaml ({cur})")
 
     def _disclosure(self, l: str, options: list[str]):
         """Demographic questions: only answered with what YOU put under voluntary_disclosures."""
@@ -100,15 +129,21 @@ class Answerer:
         numeric = kind == "number"
         if numeric:
             kind = "text"
-            if re.search(r"salary|compensation|pay", l):
-                n = self.sa.get("salary_expectation_number")
-                return Answer(str(n), "profile.yaml") if n else None
+        if re.search(r"salary|compensation|pay expectation|desired pay|expected pay", l):
+            return self._salary(label, numeric)
         if EEO_RE.search(l):
             return self._disclosure(l, options or [])
         if kind in ("checkbox",) or CONSENT_RE.search(l):
             return SKIP_CONSENT if CONSENT_RE.search(l) else None
 
         me, edu, sa = self.me, self.edu, self.sa
+        # GPA questions first — they often mention "university", which must not trigger the school answer.
+        if re.search(r"\bgpa\b|grade point|overall result", l):
+            if re.search(r"master|mba|postgrad|graduate gpa|graduate \(", l) and "undergraduate" not in l:
+                return None                              # no graduate degree → left for you ("N/A")
+            scale = edu.get("gpa_scale", "4.00")
+            return Answer(edu["gpa"] if kind != "textarea" else f"{edu['gpa']} on a {scale} scale", "profile.yaml")
+        short = len(l) <= 45                             # field labels ("School"), not long questions
         rules = [
             (r"\bpreferred (first )?name\b", me["first_name"]),
             (r"\bfirst name\b|\bgiven name\b|\bforename\b", me["first_name"]),
@@ -134,17 +169,16 @@ class Answerer:
              sa.get("current_or_recent_employer")),
             (r"(current|previous|most recent).{0,20}(job )?title|^title$|^job title$",
              sa.get("current_or_recent_title")),
-            (r"\b(school|university|college|institution)\b", "Indiana University Bloomington"),
-            (r"\bdegree\b(?!.*(year|date))", "Bachelor's Degree" if kind != "text" else edu["degree"]),
-            (r"discipline|\bmajor\b|field of study|area of study", "Finance"),
+            (r"\b(school|university|college|institution)\b", "Indiana University Bloomington" if short else None),
+            (r"\bdegree\b(?!.*(year|date))",
+             ("Bachelor's Degree" if kind != "text" else edu["degree"]) if short else None),
+            (r"discipline|\bmajor\b|field of study|area of study", "Finance" if short else None),
             (r"graduation (year|date)|expected graduation|year of graduation|grad(uation)? year|class year",
              "2027" if re.search(r"year", l) else edu["graduation"]),
-            (r"\bgpa\b|grade point", edu["gpa"]),
             (r"relocat", "Yes"),
             (r"willing to travel|able to travel|\btravel\b", sa.get("willing_to_travel")),
             (r"start date|available to start|earliest (date|start)|when can you start|availability",
              sa.get("earliest_start_date")),
-            (r"salary|compensation|pay expectation|desired pay", sa.get("salary_expectation") if kind == "textarea" or kind == "text" else None),
             (r"how did you (hear|find|learn)|where did you (hear|find|learn)|referral source|^source$",
              sa.get("how_did_you_hear")),
             (r"previously (worked|been employed|employed)|former employee|ever (worked|been employed)|"
@@ -153,15 +187,27 @@ class Answerer:
         ]
 
         # Sponsorship / authorization first (they're the most important to get exactly right).
+        # "Can you work WITHOUT sponsorship?" is the opposite of "Will you NEED sponsorship?".
+        if WITHOUT_SPONSOR_RE.search(l):
+            free = self.auth.get("authorized_now") and not self.auth.get("requires_sponsorship_now")
+            if re.search(r"future|now or|ever|at any time|permanent|ongoing|indefinite", l):
+                free = free and not self.auth.get("requires_sponsorship_future")
+            return Answer("Yes" if free else "No", "work authorization (profile.yaml)", yes_no=True)
         if re.search(r"sponsor", l):
             return Answer(self._sponsor(l), "work authorization (profile.yaml)", yes_no=True)
         if AUTH_RE.search(l):
-            return Answer(self._authorized(), "work authorization (profile.yaml)", yes_no=True)
+            ok = self.auth.get("authorized_now")
+            if re.search(r"permanent|ongoing|indefinite|unrestricted", l):
+                ok = ok and not self.auth.get("requires_sponsorship_future")
+            return Answer("Yes" if ok else "No", "work authorization (profile.yaml)", yes_no=True)
+        yes_no_question = bool(YESNO_Q_RE.match(l))
 
         for pattern, value in rules:
             if re.search(pattern, l):
                 if value is None:
                     return None
+                if yes_no_question and value not in ("Yes", "No"):
+                    continue                     # a yes/no question never gets a name/company/text answer
                 yn = value in ("Yes", "No")
                 alts = (HEARD_ALTS if re.search(r"hear|find|learn|source", l) and not yn else
                         PHONE_TYPE_ALTS if re.search(r"phone (device )?type", l) else ())
@@ -172,7 +218,7 @@ class Answerer:
             return Answer(self.job.get("_cover_letter_text", ""), "drafted cover letter")
 
         # Drafted short answers (match the question text)
-        if kind in ("textarea", "text"):
+        if kind in ("textarea", "text") and not yes_no_question:
             best, score = None, 0.0
             for a in self.drafted:
                 s = SequenceMatcher(None, l, _norm(a.get("question", ""))).ratio()

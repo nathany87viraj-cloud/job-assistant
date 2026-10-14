@@ -142,8 +142,10 @@ def step_name(page) -> str:
     """The current Workday step (e.g. "My Experience") — not the job title, which is also an <h2>."""
     try:
         return (page.evaluate("""() => {
-            const sel = ['[data-automation-id="progressBarActiveStep"]', '[aria-current="step"]',
-                         '[data-automation-id="applyFlowPage"] h2', 'main h2'];
+            const h = [...document.querySelectorAll('h2')].find(e => e.getAttribute('data-automation-id') !== 'jobTitleHeading'
+                         && e.textContent.trim() && !/^current step/i.test(e.textContent.trim()));
+            if (h) return h.textContent;
+            const sel = ['[data-automation-id="progressBarActiveStep"]', '[aria-current="step"]'];
             for (const s of sel) { const e = document.querySelector(s); if (e && e.innerText.trim()) return e.innerText; }
             return ''; }""") or "").strip()
     except Exception:
@@ -229,7 +231,9 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
             return total                            # Review page — stop here for you
 
         exp_notes = []
-        if re.search(r"experience", heading, re.I):
+        on_experience = bool(re.search(r"experience", heading, re.I)) or page.locator(
+            '[id="Work-Experience-section"], [id="Education-section"]').count() > 0
+        if on_experience:
             try:
                 exp_notes = fill_experience(page, answerer.p)
             except Exception as e:
@@ -247,11 +251,9 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
                           "check in logs/apply_debug/).[/]")
         total.merge(rep)
         report_to_terminal(rep)
-        if any(k == "resume" for k, _ in total.uploads):
-            files.pop("resume", None)
 
         need_you = []
-        if re.search(r"experience", heading, re.I) and not reviewed_experience:
+        if on_experience and not reviewed_experience:
             need_you.append("Review Work Experience + Education against your resume (I matched them to profile.yaml "
                             "— see the lines above). Delete any junk entries, and add the LSE course if you want it.")
             reviewed_experience = True

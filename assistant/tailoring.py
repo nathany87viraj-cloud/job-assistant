@@ -196,10 +196,22 @@ def fact_check(draft: dict, job: Job, profile: dict) -> tuple[list[str], list[st
 
 
 # ------------------------------------------------------------------ files
+def display_company(job: Job) -> str:
+    """'Marsh McLennan (Oliver Wyman / Mercer)' + title 'Oliver Wyman - ...' → 'Oliver Wyman'."""
+    m = re.match(r"^(.*?)\s*\((.*)\)\s*$", job.company)
+    if not m:
+        return job.company
+    parent, brands = m.group(1), [b.strip() for b in re.split(r"/|,", m.group(2)) if b.strip()]
+    for b in brands:
+        if b.lower() in job.title.lower():
+            return b
+    return parent
+
+
 def _header_lines(profile: dict, job: Job) -> list[str]:
     p = profile["personal"]
     return [p["full_name"], f"{p['phone']} | {p['email']} | {p['linkedin'].replace('https://', '')}",
-            date.today().strftime("%B %d, %Y").replace(" 0", " "), job.company]
+            date.today().strftime("%B %d, %Y").replace(" 0", " "), display_company(job)]
 
 
 def write_pdf(path: Path, profile: dict, job: Job, letter_text: str):

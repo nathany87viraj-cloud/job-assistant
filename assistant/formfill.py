@@ -32,7 +32,8 @@ SCAN_JS = r"""
       const t = clean(byIds(el.getAttribute('aria-labelledby'))
         .split(/\n/).filter(x => !placeholderish(x.trim())).join(' '));
       if (t && !placeholderish(t)) return t; }
-    if (el.getAttribute('aria-label')) return clean(el.getAttribute('aria-label'));
+    const al = clean(el.getAttribute('aria-label'));
+    if (al && !placeholderish(al) && !/^select one/i.test(al)) return al;
     const fs = el.closest('fieldset'); if (fs) { const lg = fs.querySelector('legend'); if (lg && clean(lg.innerText)) return clean(lg.innerText); }
     let p = el.parentElement;
     for (let i = 0; i < 5 && p; i++, p = p.parentElement) {
@@ -61,7 +62,10 @@ SCAN_JS = r"""
   const els = document.querySelectorAll('input, textarea, select, [role=combobox], button[aria-haspopup=listbox]');
   for (const el of els) {
     const type = (el.getAttribute('type') || '').toLowerCase();
-    if (['hidden', 'submit', 'button', 'image', 'reset', 'password'].includes(type)) continue;
+    if (el.tagName === 'INPUT' && ['hidden', 'submit', 'button', 'image', 'reset', 'password'].includes(type)) continue;
+    if (el.tagName === 'BUTTON' && el.getAttribute('aria-haspopup') !== 'listbox') continue;
+    if (el.tagName === 'INPUT' && type !== 'file' && el.parentElement &&
+        el.parentElement.querySelector(':scope > button[aria-haspopup=listbox]')) continue;   // Workday's hidden twin of a dropdown
     if (el.tagName === 'INPUT' && el.getAttribute('role') === 'combobox' && el.closest('[data-ja-id]')) continue;
     if (type !== 'file' && !vis(el)) continue;
     if (!el.dataset.jaId) el.dataset.jaId = 'ja' + (window.__jaN = (window.__jaN || 0) + 1);
@@ -74,6 +78,18 @@ SCAN_JS = r"""
       required: !!(el.required || el.getAttribute('aria-required') === 'true' || /\*/.test(label)),
       value: (el.tagName === 'BUTTON' ? '' : (el.value || '')), checked: !!el.checked,
       buttonText: el.tagName === 'BUTTON' ? clean(el.innerText) : '',
+      section: (() => { let p = el.parentElement;                // e.g. "Cover Letter", "Resume/CV"
+        for (let i = 0; i < 8 && p; i++, p = p.parentElement) {
+          const h = p.querySelector(':scope > h3, :scope > h4, :scope > legend, :scope > div > h3, :scope > div > h4');
+          if (h && h.textContent.trim()) return clean(h.textContent); }
+        return ''; })(),
+      context: (() => { if (type !== 'file') return '';            // the words around an upload box
+        let p = el.parentElement;
+        for (let i = 0; i < 10 && p; i++, p = p.parentElement) {
+          const t = clean(p.innerText);
+          const words = t.replace(/drop files? here|select files?|upload a file|\(\d+\s*mb max\)|\bor\b|\*/gi, '').trim();
+          if (words.length > 10) return t.slice(0, 200); }
+        return ''; })(),
       prompt: !!el.closest('[data-automation-id="multiselectInputContainer"]') || el.getAttribute('data-automation-id') === 'searchBox',
       inSection: !!el.closest('[data-ja-wx], [data-ja-ed], [data-automation-id^="workExperience"], [data-automation-id^="education"]'),
       options: el.tagName === 'SELECT' ? [...el.options].map(o => clean(o.text)) : [],
@@ -262,8 +278,19 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
 
         # ---- file uploads
         if typ == "file":
-            key = "cover" if re.search(r"cover", f"{label} {f['name']} {f['elid']}", re.I) else "resume"
+            about = f"{label} {f['name']} {f['elid']} {f.get('section', '')} {f.get('context', '')}"
+            if re.search(r"cover", about, re.I):
+                key = "cover"
+            elif re.search(r"resume|\bcv\b|curriculum vitae|autofill", about, re.I):
+                key = "resume"
+            else:                                       # transcripts, "other documents"… — yours to decide
+                report.unsure.append((f"Upload: {(f.get('context') or label)[:70]}", "*" in about))
+                continue
             path = files.get(key)
+            already = loc.evaluate("""e => { let p = e; for (let i = 0; i < 5 && p; i++, p = p.parentElement) {
+                if (/\\.(pdf|docx?)\\b|successfully uploaded/i.test(p.innerText || '')) return true; } return false; }""")
+            if already:
+                continue                                # a file is already attached here
             if path and (key, label) not in report.uploads:
                 try:
                     loc.set_input_files(str(path))

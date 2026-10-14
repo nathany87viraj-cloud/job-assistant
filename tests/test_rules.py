@@ -186,8 +186,52 @@ def test_experience_dates_and_matching():
 
 
 def test_salary_answers():
+    import copy
     from assistant.answers import Answerer
     profile = yaml.safe_load(open(paths.PROFILE))
-    a = Answerer(profile, {"country": "UK"}, "Workday")
-    assert a.answer_for("What are your salary expectations?", "textarea").value == profile["standard_answers"]["salary_expectation"]
-    assert a.answer_for("Desired salary", "number").value == profile["standard_answers"]["salary_expectation_number"]
+    p = copy.deepcopy(profile)
+    p["standard_answers"]["salary_by_currency"] = {"USD": 75000, "GBP": None}
+    us = Answerer(p, {"country": "USA"}, "Workday")
+    uk = Answerer(p, {"country": "UK"}, "Workday")
+    assert us.answer_for("What are your salary expectations?", "textarea").value.startswith("Around $75,000 USD")
+    assert us.answer_for("Desired salary", "number").value == "75000"
+    assert uk.answer_for("What are your salary expectations?", "textarea") is None      # no GBP figure → left for you
+    assert uk.currency("Expected salary (£)") == "GBP"
+    assert us.currency("Salary in GBP") == "GBP"                                          # question wording wins
+
+
+def test_work_auth_question_wordings():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    uk = Answerer(profile, {"country": "UK"}, "Workday")
+    us = Answerer(profile, {"country": "USA"}, "Workday")
+    india = Answerer(profile, {"country": "India"}, "Workday")
+    q = ("Do you have the legal right to work in the United Kingdom on a permanent and ongoing basis, "
+         "without the need for sponsorship now or in the future?")
+    assert uk.answer_for(q, "dropdown").value == "No"
+    assert us.answer_for("Are you authorized to work in the US without sponsorship now or in the future?").value == "No"
+    assert us.answer_for("Are you legally authorized to work in the United States?").value == "Yes"
+    assert us.answer_for("Will you now or in the future require sponsorship?").value == "Yes"
+    assert india.answer_for("Can you work in India without visa sponsorship?").value == "Yes"
+    # yes/no compliance questions never get a company name
+    q2 = ("Are you aware of any ongoing negotiations, tenders, RFPs, or other procurements involving "
+          "Marsh & McLennan Companies and your current employer?")
+    assert uk.answer_for(q2, "dropdown") is None
+    assert uk.answer_for("Who is your current or previous employer?", "text").value  # still answered
+
+
+def test_gpa_school_and_monthly_salary():
+    import copy
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    gpa = profile["education"][0]["gpa"]
+    uk = Answerer(profile, {"country": "UK"}, "Workday")
+    q = "What is your cumulative undergraduate (Bachelor) GPA on the scale used by your university?"
+    assert uk.answer_for(q, "textarea").value.startswith(gpa)
+    assert uk.answer_for("What is your cumulative graduate (Master) GPA on the scale used by your university?",
+                         "textarea") is None
+    assert uk.answer_for("School or University*", "text").value == "Indiana University Bloomington"
+    p = copy.deepcopy(profile)
+    p["standard_answers"]["salary_by_currency"] = {"AED": 219000}
+    uae = Answerer(p, {"country": "Dubai"}, "Workday")
+    assert uae.answer_for("Expected monthly salary (AED)", "number").value == "18200"
