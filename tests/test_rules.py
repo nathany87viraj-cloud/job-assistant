@@ -272,3 +272,24 @@ def test_visa_detail_text_and_sex():
     sex = sg.answer_for("Sex", "dropdown", ["Male", "Female", "I do not wish to answer"])
     vd = profile.get("voluntary_disclosures") or {}
     assert (sex == SKIP_EEO) if not vd.get("gender") else (sex.value == vd["gender"])
+
+
+def test_technical_skills_question():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    a = Answerer(profile, {"country": "USA"}, "Workday")
+    ans = a.answer_for("Please list any proficient technical skills, if relevant:*", "textarea").value
+    for sk in profile["skills"]["technical"]:
+        assert sk in ans
+    for banned in profile["skills"].get("do_not_claim", []):
+        assert banned.lower() not in ans.lower()
+
+
+def test_relocation_and_compact_salary():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    a = Answerer(profile, {"country": "USA"}, "Workday")
+    assert a.answer_for("If yes, do you require relocation assistance?", "dropdown") is None
+    assert a.answer_for("Are you willing to relocate for the position?", "dropdown").value == "Yes"
+    usd = profile["standard_answers"]["salary_by_currency"]["USD"]
+    assert a.answer_for("What is your desired annual gross base salary?", "text").value == f"${usd:,}"

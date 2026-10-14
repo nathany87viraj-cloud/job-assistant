@@ -91,6 +91,7 @@ class Answerer:
             amount = round(amount / 12, -2)
         if numeric:
             return Answer(str(int(amount)), f"profile.yaml ({cur}{', monthly' if monthly else ''})")
+        compact = getattr(self, "_kind", "") == "text"         # one-line box → just the figure
         sym = {"USD": "$", "GBP": "£", "SGD": "S$", "INR": "₹", "AED": "AED ", "EUR": "€"}.get(cur, "")
         note = self.sa.get("salary_note", "")
         period = "per month" if monthly else "per year"
@@ -102,6 +103,9 @@ class Answerer:
             figure = f"{cur} {int(amount):,}"
         else:
             figure = f"{sym}{int(amount):,} {cur}"
+        if compact:
+            return Answer(figure.split(" (")[0] if cur == "INR" else figure.replace(f" {cur}", "") if sym.strip() != cur else figure,
+                          f"profile.yaml ({cur})")
         return Answer(f"Around {figure} {period}" + (f", {note}." if note else "."),
                       f"profile.yaml ({cur})")
 
@@ -137,6 +141,7 @@ class Answerer:
         l = _norm(label)
         if not l:
             return None
+        self._kind = kind
         numeric = kind == "number"
         if numeric:
             kind = "text"
@@ -192,7 +197,8 @@ class Answerer:
              None if re.search(r"penultimate", l) else "Yes"),
             (r"graduation (year|date)|expected graduation|year of graduation|grad(uation)? year|class year",
              "2027" if re.search(r"year", l) else edu["graduation"]),
-            (r"relocat", "Yes"),
+            (r"relocation (assistance|package|support|benefit|allowance)|assistance.{0,20}relocat", None),  # yours
+            (r"(willing|open|able|prepared).{0,20}relocat|relocat.{0,20}(willing|consider)|^relocat", "Yes"),
             (r"willing to travel|able to travel|\btravel\b", sa.get("willing_to_travel")),
             (r"start date|available to start|earliest (date|start)|when can you start|availability",
              sa.get("earliest_start_date")),
@@ -217,6 +223,12 @@ class Answerer:
             else:
                 text = f"I am a citizen of {cit}; I do not require visa sponsorship here."
             return Answer(text, "work authorization (profile.yaml)")
+        # "List your technical skills" → exactly the technical skills from your resume/profile.
+        if kind in ("text", "textarea") and re.search(r"(technical|software|computer|it|programming|systems?) skills|"
+                                                       r"skills.{0,20}(proficient|software|tools)|proficien.{0,30}(skills|software|tools)|"
+                                                       r"which (software|tools|programs)", l):
+            tech = self.p.get("skills", {}).get("technical", [])
+            return Answer(", ".join(tech), "skills (profile.yaml)") if tech else None
         # Sponsorship / authorization first (they're the most important to get exactly right).
         # "Can you work WITHOUT sponsorship?" is the opposite of "Will you NEED sponsorship?".
         if WITHOUT_SPONSOR_RE.search(l):
