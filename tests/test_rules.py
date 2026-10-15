@@ -326,3 +326,14 @@ def test_cleanup_rules():
     for t in ["2027 Finance Leadership Development Program (FLDP)", "Analyst, Real Estate and Data Centers",
               "Business Development Analyst - US Wealth"]:
         assert title_passes(t), t
+
+
+def test_test_scores():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    scores = profile["education"][0].get("test_scores") or {}
+    a = Answerer(profile, {"country": "USA"}, "Greenhouse")
+    if scores.get("SAT"):
+        assert scores["SAT"] in a.answer_for("Please provide SAT/ACT Scores", "text").value
+        assert a.answer_for("SAT score", "number").value == scores["SAT"]
+    assert a.answer_for("GMAT score", "number") is None          # not in profile → left for you

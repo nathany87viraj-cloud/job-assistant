@@ -199,6 +199,15 @@ class Answerer:
                 return None                              # no graduate degree → left for you ("N/A")
             scale = edu.get("gpa_scale", "4.00")
             return Answer(edu["gpa"] if kind != "textarea" else f"{edu['gpa']} on a {scale} scale", "profile.yaml")
+        # Standardized tests (SAT/ACT/GMAT…) — only scores you've put in profile.yaml
+        if re.search(r"\b(sat|act|gmat|gre|ielts|toefl)\b|standardi[sz]ed test", l):
+            scores = edu.get("test_scores") or {}
+            if not scores:
+                return None
+            if getattr(self, "_kind", "") == "number":     # a number-only box gets just the score
+                asked = [k for k in scores if re.search(rf"\b{k.lower()}\b", l)]
+                return Answer(str(scores[asked[0]]), "profile.yaml") if asked else None
+            return Answer("; ".join(f"{k}: {v}" for k, v in scores.items()), "profile.yaml (test scores)")
         short = len(l) <= 45                             # field labels ("School"), not long questions
         rules = [
             (r"\bpreferred (first )?name\b", me["first_name"]),
