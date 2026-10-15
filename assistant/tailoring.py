@@ -283,7 +283,13 @@ def draft_application(job: Job, profile: dict, settings: dict) -> tuple[bool, st
         if q["label"] not in questions and not standard.search(q["label"]):
             questions.append(q["label"])
 
-    data = call_claude(build_prompt(job, profile, questions), settings)
+    prompt = build_prompt(job, profile, questions)
+    try:
+        data = call_claude(prompt, settings)
+    except ClaudeSignedOut:
+        raise
+    except DraftError:
+        data = call_claude(prompt, settings)          # one automatic retry (odd replies are usually one-offs)
     problems, warnings = fact_check(data, job, profile)
 
     folder = folder_for(job)

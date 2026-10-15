@@ -80,6 +80,9 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
     console.print(f"📒 Tracker: {paths.TRACKER.name}" + (f"  (backup → backups/{bkp.name})" if bkp else "  (created new)"))
     known_ids, known_links = tracker.known()
     seen = {} if recheck else _seen_load()
+    one_app = {c.lower() for c in settings.get("one_application_per_season") or []}
+    used_up = {str(r["Company"]).lower() for r in tracker.job_rows()
+               if str(r["Status"]) == "Submitted" and str(r["Company"]).lower() in one_app}
 
     # 1) DISCOVER --------------------------------------------------------------
     companies = load_companies(only, limit)
@@ -117,6 +120,10 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
         if jid in batch_ids or (jid in seen and not job.from_inbox):
             continue
         batch_ids.add(jid)
+        if job.company.lower() in used_up:
+            seen[jid] = "one application per season — already applied"
+            log_lines.append(f"SKIP  one-per-season | {job.company} | {job.title}")
+            continue
         job.country = detect_country(job.location, job.country_hint, job.location_detail)
         if not job.country:
             if job.from_inbox:
@@ -195,6 +202,8 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
             if job.deadline and job.deadline < today:
                 continue
             if not title_passes(job.title, job.employment_type):   # rules may have tightened since it was found
+                continue
+            if job.company.lower() in used_up:
                 continue
             backlog.append((row, job))
         backlog.sort(key=lambda rj: (rj[1].deadline or date(2100, 1, 1), -rj[1].score))

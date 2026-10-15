@@ -17,6 +17,11 @@ record_min_score: 50
 # Jobs asking 3-4 years ARE added, with a "3+ years" blocker flag.
 max_years_to_record: 4
 
+# Companies that accept only ONE application per recruiting season. Once you've submitted to one,
+# `run` stops adding (and drafting) their other listings.
+one_application_per_season:
+  - Barclays
+
 # Drafting a cover letter takes ~30-60 seconds each. This caps how many
 # are written per `run`; the rest are drafted automatically next run.
 max_drafts_per_run: 12
