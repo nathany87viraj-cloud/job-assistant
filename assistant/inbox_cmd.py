@@ -33,9 +33,13 @@ KINDS = [
                  r"position has been filled|no longer under consideration|unsuccessful"),
     ("Assessment", r"hirevue|pymetrics|shl\b|codility|hackerrank|online (assessment|test)|video (interview|assessment)|"
                    r"aptitude|numerical reasoning|game[- ]based|cut-e|criteria corp|harver|capp\b|sova|arctic shores"),
-    ("Interview", r"\binterview\b|superday|assessment cent(er|re)|schedule (a|your) (call|conversation|time)|"
-                  r"your availability|invite you to (speak|meet|a call)"),
+    ("Interview", r"invit\w* you to (an? )?(first[- ]round |final[- ]round |virtual |phone |video )?interview|"
+                  r"interview invitation|schedule (an?|your) (interview|call|conversation|time)|superday|"
+                  r"assessment cent(er|re)|next round|your availability for (an? )?(interview|call)|"
+                  r"invite you to (speak|meet|a call)"),
     ("Action needed", r"verify your (email|account)|complete your (application|profile)|action required|"
+                      r"final step of your application|finish the .{0,30}(portion|part|section) of your application|"
+                      r"you('re| are) almost done|complete (the|this|our) (survey|questionnaire)|"
                       r"missing (information|documents?)|please (upload|submit|provide)"),
     ("Received", r"thank you for (applying|your (application|interest))|application (has been )?(received|submitted)|"
                  r"we('ve| have) received your application|successfully (applied|submitted)"),
@@ -187,11 +191,13 @@ def scan(days: int | None = None):
             return sum(1 for w in words if w in text.lower())
         cands = sorted(cands, key=overlap, reverse=True)
         best = cands[0] if (len(cands) == 1 or overlap(cands[0]) > overlap(cands[1])) else None
-        snippet = re.sub(r"\s+", " ", body)[:220]
+        clean = re.sub(r"(You don.t often get email from.*?important|This message was sent from a non-IU address.*?sources\.)",
+                       "", body, flags=re.S)
+        snippet = re.sub(r"\s+", " ", clean).strip()[:400]
         d = date.fromisoformat(m["date"])
         due = due_date(text, d) if kind in ("Assessment", "Interview", "Action needed") else None
         findings.append({
-            "n": len(findings) + 1, "date": m["date"], "sender": m["sender"], "subject": m["subject"][:120],
+            "n": len(findings) + 1, "id": m["id"], "date": m["date"], "sender": m["sender"], "subject": m["subject"][:120],
             "kind": kind, "company": company, "job_id": str(best["Job ID"]) if best else None,
             "role": str(best["Role"]) if best else None,
             "choices": [] if best else [{"job_id": str(r["Job ID"]), "role": str(r["Role"])} for r in cands[:6]],

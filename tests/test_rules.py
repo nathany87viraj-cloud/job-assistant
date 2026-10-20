@@ -417,3 +417,13 @@ def test_email_actions_kept_until_due(tmp_path, monkeypatch):
     assert len(later) == 2 and later[0]["overdue"]                          # never dropped — shown as OVERDUE
     assert daily_cmd.mark_done([1], date(2026, 10, 27)) == ["Online screening / assessment — Citi"]
     assert [a["company"] for a in daily_cmd.remember_email_actions(date(2026, 10, 27))] == ["NERA"]
+
+
+def test_inbox_real_wordings():
+    from assistant.inbox_cmd import classify
+    citi_ack = ("Thank you for taking the time to apply for the role of Global Wealth. Once we review your application, "
+                "we'll reach out. Top candidates will be required to provide a photo during the interview process.")
+    assert classify(citi_ack) != "Interview"
+    assert classify("You're almost done! Citigroup is hoping you'll finish the Plum portion of your application.") == "Action needed"
+    assert classify("To complete the final step of your application, we invite you to submit the following survey") == "Action needed"
+    assert classify("We'd like to invite you to a first-round interview next week") == "Interview"
