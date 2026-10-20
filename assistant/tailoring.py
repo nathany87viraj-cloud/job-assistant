@@ -76,7 +76,8 @@ def _style_examples() -> str:
     return "\n\n---\n\n".join(texts[:3])
 
 
-def build_prompt(job: Job, profile: dict, questions: list[str]) -> str:
+def build_prompt(job: Job, profile: dict, questions: list[str], job_extra: dict | None = None) -> str:
+    job_extra = job_extra or {}
     name = profile["personal"]["full_name"]
     edu = profile["education"][0]
     do_not = ", ".join(profile.get("skills", {}).get("do_not_claim", []))
@@ -107,7 +108,7 @@ QUESTIONS TO ANSWER
 PROFILE FACTS (the only allowed source of facts about {name})
 {_facts(profile)}
 
-JOB POSTING
+{("REFERRAL (a fact you may mention once, naturally, near the start): " + job_extra.get("referral_name") + " at " + job_extra.get("referral_company", job.company) + " referred him to this role." + chr(10)) if job_extra.get("referral_name") else ""}JOB POSTING
 Company: {job.company}
 Role: {job.title}
 Location: {job.location}
@@ -160,10 +161,10 @@ def _norm_num(s: str) -> str:
     return s.replace(",", "").replace("$", "").rstrip("+%").rstrip(".")
 
 
-def fact_check(draft: dict, job: Job, profile: dict) -> tuple[list[str], list[str]]:
+def fact_check(draft: dict, job: Job, profile: dict, extra_sources: str = "") -> tuple[list[str], list[str]]:
     """Returns (problems that block 'Prepared', warnings to glance at)."""
     profile_text = yaml.safe_dump(profile, allow_unicode=True)
-    source = f"{profile_text}\n{job.company}\n{job.title}\n{job.location}\n{job.description}"
+    source = f"{profile_text}\n{job.company}\n{job.title}\n{job.location}\n{job.description}\n{extra_sources}"
     source_nums = {_norm_num(n) for n in re.findall(r"\$?\d[\d,]*(?:\.\d+)?", source)}
     texts = [("cover letter", draft.get("cover_letter", ""))] + [
         (f"answer to '{a.get('question', '')[:50]}'", a.get("answer", "")) for a in draft.get("answers", [])]
@@ -268,7 +269,7 @@ def standard_answers_text(profile: dict, job: Job) -> str:
     return "\n".join(lines)
 
 
-def draft_application(job: Job, profile: dict, settings: dict) -> tuple[bool, str, Path]:
+def draft_application(job: Job, profile: dict, settings: dict, extra: dict | None = None) -> tuple[bool, str, Path]:
     """Draft everything for one job. Returns (ok_to_mark_prepared, short note, folder)."""
     questions = [q.format(company=job.company) for q in DEFAULT_QUESTIONS]
     if job.source == "Greenhouse" and not job.questions:
@@ -283,14 +284,14 @@ def draft_application(job: Job, profile: dict, settings: dict) -> tuple[bool, st
         if q["label"] not in questions and not standard.search(q["label"]):
             questions.append(q["label"])
 
-    prompt = build_prompt(job, profile, questions)
+    prompt = build_prompt(job, profile, questions, extra or {})
     try:
         data = call_claude(prompt, settings)
     except ClaudeSignedOut:
         raise
     except DraftError:
         data = call_claude(prompt, settings)          # one automatic retry (odd replies are usually one-offs)
-    problems, warnings = fact_check(data, job, profile)
+    problems, warnings = fact_check(data, job, profile, extra_sources=" ".join(str(v) for v in (extra or {}).values()))
 
     folder = folder_for(job)
     folder.mkdir(parents=True, exist_ok=True)
@@ -315,6 +316,7 @@ def draft_application(job: Job, profile: dict, settings: dict) -> tuple[bool, st
 
     job.folder = str(folder.relative_to(paths.ROOT))
     meta = job.to_dict()
+    meta.update({k: v for k, v in (extra or {}).items() if v})
     meta["cover_letter_file"] = f"{stem}.pdf"
     meta["answers"] = data.get("answers", [])
     meta["fact_check_problems"] = problems

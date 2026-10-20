@@ -218,6 +218,19 @@ class Answerer:
                 asked = [k for k in scores if re.search(rf"\b{k.lower()}\b", l)]
                 return Answer(str(scores[asked[0]]), "profile.yaml") if asked else None
             return Answer("; ".join(f"{k}: {v}" for k, v in scores.items()), "profile.yaml (test scores)")
+        # Referrals and preferred office — only when you've told me for THIS job (job.json)
+        ref = self.job.get("referral_name")
+        if ref and not re.search(r"government|official|state.owned|public (office|sector)|politic", l):
+            if re.search(r"how did you (hear|find|learn)|where did you (hear|find|learn)|^source$|referral source", l):
+                return Answer("Employee Referral", f"referral ({ref})",
+                              alts=("Referral", "Referred by an Employee", "Employee", "Referred by Employee"))
+            if re.search(r"were you referred|have you been referred|referred by (a|an) (current )?employee", l):
+                return Answer("Yes", f"referral ({ref})", yes_no=True)
+            if kind in ("text", "textarea") and re.search(r"(name of|who) .{0,30}refer|referr(er|al) name|referred by|referral.{0,20}name", l):
+                return Answer(ref, "referral (job.json)")
+        pref = self.job.get("preferred_location")
+        if pref and re.search(r"(preferred|preference|which) .{0,20}(office|location|city)|location preference", l):
+            return Answer(pref, "your preferred office (job.json)")
         short = len(l) <= 45                             # field labels ("School"), not long questions
         rules = [
             (r"\bpreferred (first )?name\b", me["first_name"]),

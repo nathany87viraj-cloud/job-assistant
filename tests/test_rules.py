@@ -358,3 +358,17 @@ def test_no_yes_no_crossover():
             "I do not want to answer"]
     got = pick_option(opts, Answer("No, I do not have a disability and have not had one in the past"))
     assert got != opts[0]
+
+
+def test_referral_answers():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    job = {"country": "USA", "referral_name": "Jane Roe", "preferred_location": "New York"}
+    a = Answerer(profile, job, "Workday")
+    assert a.answer_for("How Did You Hear About Us?*", "dropdown").value == "Employee Referral"
+    assert a.answer_for("Were you referred by a current employee?", "dropdown").value == "Yes"
+    assert a.answer_for("Name of the employee who referred you", "text").value == "Jane Roe"
+    assert a.answer_for("Preferred office location", "dropdown").value == "New York"
+    assert a.answer_for("Have you been referred by an employee of a government agency?", "dropdown") is None
+    plain = Answerer(profile, {"country": "USA"}, "Workday")                 # no referral → normal answer
+    assert plain.answer_for("How Did You Hear About Us?*", "dropdown").value != "Employee Referral"
