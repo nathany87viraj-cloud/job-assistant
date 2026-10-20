@@ -441,3 +441,11 @@ def test_due_dates_from_email_received():
     assert due_date("in the next 3 days", got) == date(2026, 10, 23)
     assert due_date("Please submit by October 30", got) == date(2026, 10, 30)
     assert due_date("Please complete your profile as soon as possible.", got) is None
+
+
+def test_short_action_labels():
+    from assistant.daily_cmd import short_action
+    assert short_action({"subject": "You're almost done! Citigroup is hoping you'll finish the Plum portion", "what": ""}) == "finish Plum profile"
+    assert short_action({"subject": "Oliver Wyman - Data and Analytics Application", "what": "",
+                         "detail": "To complete the final step of your application, submit the following survey"}) == "finish application survey"
+    assert short_action({"subject": "Next step: HireVue", "what": ""}) == "HireVue video interview"

@@ -126,7 +126,8 @@ def remember_email_actions(today: date) -> list[dict]:
             subj = re.sub(r"^\[external\]\s*", "", f["subject"], flags=re.I).strip()
             what = LABEL[f["kind"]] if f["kind"] in ("Interview", "Offer") else f"{LABEL[f['kind']]}: {subj[:70]}"
             store.setdefault(key, {"what": what, "company": display_name(f["company"]),
-                                   "due": f.get("due"), "email": f["date"], "subject": f["subject"][:80]})
+                                   "due": f.get("due"), "email": f["date"], "subject": f["subject"][:80],
+                                   "detail": f.get("snippet", "")[:300]})
     # Nothing is dropped automatically — past-due items show as OVERDUE until you mark them done.
     paths.CACHE.mkdir(exist_ok=True)
     ACTIONS.write_text(json.dumps(store, indent=1))
@@ -155,27 +156,42 @@ def display_name(company: str) -> str:
     return m.group(2).split("/")[0].strip() if m else company
 
 
+def short_action(a: dict) -> str:
+    """'You're almost done! Citigroup is hoping you'll finish the Plum portion…' → 'finish Plum profile'."""
+    t = a.get("subject", "") + " " + a.get("what", "") + " " + a.get("detail", "")
+    rules = [(r"plum", "finish Plum profile"), (r"hirevue", "HireVue video interview"), (r"pymetrics", "Pymetrics games"),
+             (r"codility|hackerrank", "coding test"), (r"\bshl\b|numerical|verbal reasoning", "online test"),
+             (r"survey|final step|contextual", "finish application survey"), (r"verify", "verify your email"),
+             (r"almost done|complete your (application|profile)|finish", "finish your application"),
+             (r"interview", "interview invite — reply"), (r"offer", "OFFER — read it"),
+             (r"assessment|test", "online assessment")]
+    for rx, label in rules:
+        if re.search(rx, t, re.I):
+            return label
+    return re.sub(r"^.*?:\s*", "", a["what"])[:40]
+
+
 def write_note(counts: dict, actions: list[dict], today: date) -> bool:
-    """The widget note: your counter + emails that need action. Nothing else."""
+    """The widget note — readable at a glance: one summary line, then one short line per thing to do."""
     import html as h
-    lines = [f"<h1>Job To-Do</h1><p><i>{today:%a %b %d}</i></p>"]
-    if actions:
-        lines.append("<h3>From your email</h3><ul>")
-        for a in actions:
-            if a.get("overdue"):
-                when = f"<b>OVERDUE</b> (was due {date.fromisoformat(a['due']):%b %d})"
-            elif a["due"]:
-                when = f"due <b>{date.fromisoformat(a['due']):%a %b %d}</b>"
-            else:
-                when = f"<b>ASAP</b> (no deadline given · email {date.fromisoformat(a['email']):%b %d})"
-            lines.append(f"<li>{a['n']}. {h.escape(a['what'])} — <b>{h.escape(a['company'])}</b> — {when}</li>")
-        lines.append("</ul><p><i>Finished one? Tell Claude 'done with 1' (or run ./jobs done 1).</i></p><ul>")
-        lines.append("</ul>")
-    else:
-        lines.append("<p>📭 No job emails need action.</p>")
     c = counts
-    lines.append(f"<p>✅ {c['submitted']} submitted · 📝 {c['ready']} ready to apply · "
-                 f"🎤 {c['interviews']} interviews" + (f" · ⏰ {c['due']} deadline(s) this week" if c["due"] else "") + "</p>")
+    need = len(actions)
+    summary = (f"🔴 {need} need you" if need else "🟢 Nothing needs you") + \
+              f" · ✅ {c['submitted']} applied · 📝 {c['ready']} ready" + (f" · 🎤 {c['interviews']} interviews" if c["interviews"] else "")
+    lines = [f"<h2>Job To-Do</h2><p><b>{h.escape(summary)}</b></p>"]
+    for a in actions:
+        if a.get("overdue"):
+            when = f"🔴 OVERDUE ({date.fromisoformat(a['due']):%b %d})"
+        elif a["due"]:
+            d = date.fromisoformat(a["due"])
+            soon = (d - today).days <= 2
+            when = ("⚠️ " if soon else "") + ("today" if d == today else "tomorrow" if (d - today).days == 1 else f"{d:%a %b %d}")
+        else:
+            when = "ASAP"
+        lines.append(f"<p>{a['n']}. <b>{h.escape(a['company'])}</b> — {h.escape(short_action(a))} · {when}</p>")
+    if c["due"]:
+        lines.append(f"<p>⏰ {c['due']} job deadline(s) this week — see To Do tab</p>")
+    lines.append(f"<p><i>Updated {datetime.now():%a %I:%M %p} · done? tell Claude 'done with 1'</i></p>")
     body = "".join(lines).replace("\\", "\\\\").replace('"', '\\"')
     script = f'''
     tell application "Notes"
