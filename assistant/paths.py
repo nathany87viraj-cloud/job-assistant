@@ -55,7 +55,8 @@ def sync_resumes(profile: dict) -> list[str]:
     import filecmp
     from datetime import date
     msgs = []
-    for r in profile.get("resumes", []):
+    items = list(profile.get("resumes", [])) + [dict(v, name=k) for k, v in (profile.get("documents") or {}).items()]
+    for r in items:
         src = Path(os.path.expanduser(r.get("source") or ""))
         dst = MY_DATA / r["file"]
         if not r.get("source") or not src.is_file():
@@ -68,5 +69,11 @@ def sync_resumes(profile: dict) -> list[str]:
                 shutil.copy2(dst, keep)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
-        msgs.append(f"📄 Updated resume '{r['name']}' from {src.name} (previous version kept in my_data/resumes/).")
+        msgs.append(f"📄 Updated {r['name']} from {src.name} (previous version kept).")
     return msgs
+
+
+def document_path(profile: dict, name: str):
+    d = (profile.get("documents") or {}).get(name)
+    p = MY_DATA / d["file"] if d else None
+    return p if p and p.exists() else None

@@ -399,9 +399,12 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
             about = f"{label} {f['name']} {f['elid']} {f.get('section', '')} {f.get('context', '')}"
             ctx = f.get("context", "")
             own = f"{ctx if len(ctx) <= 140 else ''} {label}"  # the box's own short prompt wins over a heading above it
-            if re.search(r"cover", own, re.I) or (re.search(r"cover", about, re.I) and not re.search(r"other|additional|transcript", own, re.I)):
+            if re.search(r"transcript", own, re.I) and not re.search(r"resume|\bcv\b", own, re.I) or \
+                    (re.search(r"transcript", about, re.I) and not re.search(r"resume|\bcv\b|cover", about, re.I)):
+                key = "transcript"
+            elif re.search(r"cover", own, re.I) or (re.search(r"cover", about, re.I) and not re.search(r"other|additional|transcript", own, re.I)):
                 key = "cover"
-            elif re.search(r"other|additional|supporting|transcript|portfolio|writing sample", own, re.I):
+            elif re.search(r"other|additional|supporting|portfolio|writing sample", own, re.I):
                 report.unsure.append((f"Upload: {(f.get('context') or label)[:70]}", "*" in about))
                 continue
             elif re.search(r"resume|\bcv\b|curriculum vitae|autofill", about, re.I):

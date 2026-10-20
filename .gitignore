@@ -2,6 +2,7 @@
 my_data/profile.yaml
 my_data/learned_answers.yaml
 my_data/resumes/
+my_data/documents/
 my_data/style_examples/*.txt
 !my_data/style_examples/README.txt
 my_data/inbox.txt

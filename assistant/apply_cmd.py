@@ -81,7 +81,7 @@ def report_to_terminal(rep: FillReport):
         names = list(dict.fromkeys(l[:30] for l, _, _ in rep.filled))
         console.print(f"   [green]✓ Filled {len(names)} field(s)[/]: " + ", ".join(names[:14]) + (" …" if len(names) > 14 else ""))
     for key, label in rep.uploads:
-        console.print(f"   [green]✓ Uploaded {'cover letter' if key == 'cover' else 'resume'}[/] ({label[:40]})")
+        console.print(f"   [green]✓ Uploaded {dict(cover='cover letter', transcript='transcript').get(key, 'resume')}[/] ({label[:40]})")
     if rep.eeo:
         console.print(f"   [cyan]• Demographic questions left for you:[/] " + "; ".join(x[:40] for x in rep.eeo[:6]))
     if rep.consent:
@@ -384,6 +384,8 @@ def apply(only: str | None = None):
                 job["_cover_letter_text"] = cover_letter_text(folder)
                 files = {"resume": paths.resume_path(profile, job.get("resume") or "Kelley"),
                          "cover": folder / job.get("cover_letter_file", "")}
+                if paths.document_path(profile, "transcript"):
+                    files["transcript"] = paths.document_path(profile, "transcript")
                 files = {k: v for k, v in files.items() if v.exists() and v.is_file()}
                 acct = str(row.get("Account Key") or "")
                 if acct and not accounts.get(acct, False):
