@@ -253,6 +253,11 @@ def scan(days: int | None = None):
                   "  [bold]./jobs inbox --apply 1,2,5[/]   (for 'which application?' rows add the job: --pick 3=2 means row 3 → 2nd choice)")
 
 
+def _short(f: dict) -> str:
+    from .daily_cmd import short_action
+    return short_action({"subject": f.get("subject", ""), "what": "", "detail": f.get("snippet", "")})
+
+
 def apply(numbers: list[int], picks: dict[int, int] | None = None):
     if not FINDINGS.exists():
         console.print("Run ./jobs inbox first.")
@@ -279,7 +284,7 @@ def apply(numbers: list[int], picks: dict[int, int] | None = None):
         note = {"Rejected": f"Rejected (email {f['date']})", "Interview": f"Interview invite (email {f['date']})",
                 "Offer": f"OFFER (email {f['date']})",
                 "Assessment": f"ACTION: online assessment" + (f" due {f['due']}" if f["due"] else "") + f" (email {f['date']})",
-                "Action needed": f"ACTION: {f['subject'][:60]}" + (f" by {f['due']}" if f["due"] else ""),
+                "Action needed": "ACTION: " + _short(f) + (f" by {f['due']}" if f["due"] else " (ASAP)"),
                 "Received": f"Application confirmed by email {f['date']}"}[f["kind"]]
         new_status = {"Rejected": "Rejected", "Interview": "Interview", "Offer": "Offer"}.get(f["kind"])
         if new_status and cur in ("Offer",) and new_status != "Offer":
