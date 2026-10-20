@@ -1,0 +1,19 @@
+<!doctype html><html><body>
+<fieldset><legend>I believe that (Please select one):*</legend>
+  <button aria-haspopup="listbox" aria-label="Select One Required" onclick="list(this,['I IDENTIFY AS ONE OR MORE OF THE CLASSIFICATIONS OF PROTECTED VETERAN','I AM NOT A VETERAN','I DO NOT WISH TO SELF-IDENTIFY'])">Select One</button></fieldset>
+<fieldset><legend>Which of the following describes how you think of yourself?*</legend>
+  <button aria-haspopup="listbox" aria-label="Select One Required" onclick="list(this,['Male','Female','Non-Binary','I do not wish to answer'])">Select One</button></fieldset>
+<fieldset><legend>Please select the race/ethnicity which most accurately describes how you identify yourself</legend>
+  <label><input type="checkbox" style="opacity:0;position:absolute">Asian (United States of America)</label>
+  <label><input type="checkbox" style="opacity:0;position:absolute">White (United States of America)</label>
+  <label><input type="checkbox" style="opacity:0;position:absolute">Prefer Not To Answer</label></fieldset>
+<fieldset><legend>Disability Status*</legend>
+  <label><input type="checkbox" id="d1" style="opacity:0;position:absolute">Yes, I have a disability, or have had one in the past</label>
+  <label><input type="checkbox" id="d2" style="opacity:0;position:absolute">No, I do not have a disability and have not had one in the past</label>
+  <label><input type="checkbox" id="d3" style="opacity:0;position:absolute">I do not want to answer</label></fieldset>
+<label><input type="checkbox" id="terms" style="opacity:0;position:absolute">I agree to the Terms and Conditions</label>
+<ul id="l"></ul>
+<script>
+function list(btn,o){const ul=document.getElementById('l');ul.innerHTML='';for(const t of o){const li=document.createElement('li');li.setAttribute('role','option');li.innerText=t;li.onclick=()=>{btn.innerText=t;ul.innerHTML='';};ul.appendChild(li);}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('l').innerHTML='';});
+</script></body></html>

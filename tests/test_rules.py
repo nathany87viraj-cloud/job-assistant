@@ -350,3 +350,11 @@ def test_resume_sync(tmp_path, monkeypatch):
     assert (store / "resumes" / "r.pdf").read_bytes() == b"%PDF new"
     assert list((store / "resumes").glob("r_old_*.pdf"))              # old version kept
     assert paths.sync_resumes(prof) == []                              # unchanged → nothing to do
+
+
+def test_no_yes_no_crossover():
+    from assistant.answers import Answer, pick_option
+    opts = ["Yes, I have a disability, or have had one in the past", "No, I don't have a disability",
+            "I do not want to answer"]
+    got = pick_option(opts, Answer("No, I do not have a disability and have not had one in the past"))
+    assert got != opts[0]

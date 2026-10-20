@@ -24,7 +24,11 @@ class Answer:
 SKIP_EEO = "EEO"
 SKIP_CONSENT = "CONSENT"
 
-EEO_RE = re.compile(r"gender|^sex$|\bsex\b(?! offen)|\brace\b|ethnic|hispanic|latin[oa]|veteran|disabilit|sexual orientation|\bpronouns?\b|"
+EEO_VALUE_RE = re.compile(r"veteran|\bmale\b|female|non-?binary|disab|hispanic|latin[oa]|asian|white|black|"
+                          r"african|pacific islander|native|two or more races|heterosexual|gay|lesbian|bisexual|"
+                          r"transgender|pronoun|she/her|he/him|they/them", re.I)
+EEO_RE = re.compile(r"describes how you (think of|identify)|i believe that|identify yourself|how do you identify|"
+                    r"gender|^sex$|\bsex\b(?! offen)|\brace\b|ethnic|hispanic|latin[oa]|veteran|disabilit|sexual orientation|\bpronouns?\b|"
                     r"transgender|lgbt|self[- ]identif|military status", re.I)
 CONSENT_RE = re.compile(r"\b(i agree|agree to|terms|privacy (policy|notice)|consent|acknowledg|certify|attest|"
                         r"electronic signature|e-?signature|i confirm|i understand)\b", re.I)
@@ -164,6 +168,12 @@ class Answerer:
             v = vd.get("disability")
             return Answer(v, "your voluntary disclosures",
                           alts=("No, I don't have a disability", "No, I do not have a disability", "No")) if v else SKIP_EEO
+        # Oddly-worded demographic question ("I believe that…") — offer every saved answer and let the
+        # dropdown's own options decide which one fits (never a bare "No").
+        vals = [vd.get(k) for k in ("gender", "veteran", "disability", "race") if vd.get(k)]
+        if vals:
+            extra = ("I am not a veteran",) if vd.get("veteran") else ()
+            return Answer(vals[0], "your voluntary disclosures (matched by options)", alts=tuple(vals[1:]) + extra)
         return SKIP_EEO
 
     def answer_for(self, label: str, kind: str = "text", options: list[str] | None = None):
@@ -356,7 +366,11 @@ def _pick_one(options: list[str], answer: Answer) -> str | None:
     if contains_all:
         return min(contains_all, key=len)       # the most specific/shortest full match
     best, score = None, 0.0
+    polarity = lambda t: "yes" if re.match(r"^\s*(yes|i have|i am a\b|i identify as one)", t, re.I) else \
+                         "no" if re.match(r"^\s*(no\b|i do not|i don't|i am not)", t, re.I) else None
     for o in opts:
+        if polarity(want) and polarity(o) and polarity(want) != polarity(o):
+            continue                                       # never "close enough" across Yes ↔ No
         r = SequenceMatcher(None, want, o.strip().lower()).ratio()
         if r > score:
             best, score = o, r

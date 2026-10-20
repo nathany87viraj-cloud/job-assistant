@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .answers import SKIP_CONSENT, SKIP_EEO, Answer, Answerer, pick_option
+from .answers import EEO_VALUE_RE, SKIP_CONSENT, SKIP_EEO, Answer, Answerer, load_learned, learn_key, pick_option
 
 SUBMIT_RE = re.compile(r"^\s*(submit|send|finish|complete)\b|submit (my |your )?application|send application|"
                        r"complete application|^\s*apply\s*$", re.I)
@@ -191,6 +191,15 @@ def safe_click(locator, what: str = "") -> bool:
 
 
 # ------------------------------------------------------------------ filling
+def _all_words_in(answer: str, text: str) -> bool:
+    """Strict: every meaningful word of the answer appears in the text (no 'close enough' guessing).
+    'Asian' fits 'Asian (United States of America)'; 'No, I do not have a disability…' does NOT fit 'Yes, I have…'."""
+    words = [w for w in re.findall(r"[a-z0-9']+", answer.lower()) if len(w) > 1 or w in ("i",)]
+    if len(words) < 1 or answer.strip().lower() in ("yes", "no"):
+        return False                                   # a bare Yes/No can't identify a tick-box
+    return all(re.search(rf"\b{re.escape(w)}\b", text.lower()) for w in words)
+
+
 def set_checked(page, loc, want: bool = True) -> bool:
     """Tick/untick a box or choose a radio, then CHECK it took. Workday draws these over hidden inputs,
     so if clicking the input doesn't register we click its visible label, then the input via JavaScript."""
@@ -349,7 +358,7 @@ e => {
 def learn_from_page(page, report: FillReport) -> dict:
     """After you filled the questions the tool left for you, remember your MENU/DROPDOWN/YES-NO choices
     (never free text, consent, or demographic answers) so the same question fills itself next time."""
-    from .answers import CONSENT_RE, EEO_RE, learn_key, save_learned
+    from .answers import CONSENT_RE, EEO_RE, EEO_VALUE_RE, learn_key, save_learned
     wanted = {l for l, _ in report.unsure}
     learned = {}
     try:
@@ -361,6 +370,8 @@ def learn_from_page(page, report: FillReport) -> dict:
             if EEO_RE.search(f["label"]) or CONSENT_RE.search(f["label"]):
                 continue
             val = page.locator(f'[data-ja-id="{f["id"]}"]').evaluate(CURRENT_VALUE_JS)
+            if val and EEO_VALUE_RE.search(val):
+                continue                                  # a demographic answer — only ever from your profile
             if val and len(val) < 120:
                 learned[learn_key(f["label"])] = val
     except Exception:
@@ -450,6 +461,13 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
         if ans == SKIP_EEO:
             report.eeo.append(label)
             continue
+        if kind == "checkbox" and ans != SKIP_CONSENT and EEO_VALUE_RE.search(f.get("own") or ""):
+            vd = answerer.p.get("voluntary_disclosures") or {}
+            own = (f.get("own") or "").strip()
+            match = next((v for v in vd.values() if v and _all_words_in(str(v), own)), None)
+            if match and set_checked(page, loc, True):
+                report.filled.append((own, "✔", "your voluntary disclosures"))
+            continue                                      # other demographic boxes: left unticked
         if ans == SKIP_CONSENT or kind == "checkbox":
             if ans == SKIP_CONSENT:
                 report.consent.append(label)
@@ -476,6 +494,10 @@ def fill_page(page, answerer: Answerer, files: dict, report: FillReport | None =
                     ok = set_checked(page, radios.nth(own.index(choice)), True)
             elif kind == "dropdown":
                 ok = _pick_dropdown(page, loc, ans)
+                learned = load_learned().get(learn_key(label))
+                if not ok and learned and learned != ans.value:
+                    ok = _pick_dropdown(page, loc, Answer(str(learned)))
+                    ans = Answer(str(learned), "your earlier answer (learned)") if ok else ans
             if ok:
                 shown = ans.value if len(ans.value) < 60 else ans.value[:57] + "..."
                 report.filled.append((label, shown, ans.why))

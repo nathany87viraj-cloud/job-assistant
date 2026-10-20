@@ -109,3 +109,23 @@ def test_names_phone_address_and_uploads(page, tmp_path):
     files = page.evaluate("() => ['res','cov','oth'].map(i => document.getElementById(i).files.length ? document.getElementById(i).files[0].name : '')")
     assert files == ["", "cover.pdf", ""], files      # resume already attached → not re-uploaded; cover in cover box; other docs left
     assert any("other relevant documents" in l for l, _ in rep.unsure)
+
+
+def test_self_identify_page(page, tmp_path, monkeypatch):
+    from assistant import answers
+    from assistant.answers import Answerer, load_learned
+    from assistant.formfill import fill_page, learn_from_page
+    monkeypatch.setattr(answers, "learned_path", lambda: tmp_path / "learned.yaml")
+    profile = paths.load_profile()
+    vd = profile.get("voluntary_disclosures") or {}
+    if not vd:
+        pytest.skip("no voluntary disclosures in profile")
+    page.goto((FIX / "workday_self_identify.html").as_uri())
+    rep = fill_page(page, Answerer(profile, {"country": "USA"}, "Workday"), {})
+    buttons = page.locator("button").all_inner_texts()
+    assert buttons == ["I AM NOT A VETERAN", vd["gender"]], buttons             # odd wordings handled
+    ticked = page.evaluate("() => [...document.querySelectorAll('input[type=checkbox]')].filter(c => c.checked).map(c => c.parentElement.innerText.trim())")
+    assert ticked == ["Asian (United States of America)", vd["disability"]], ticked
+    assert not page.locator("#terms").is_checked()                               # terms always left for you
+    learn_from_page(page, rep)
+    assert not any(answers.EEO_VALUE_RE.search(f"{k} {v}") for k, v in load_learned().items())   # never learned

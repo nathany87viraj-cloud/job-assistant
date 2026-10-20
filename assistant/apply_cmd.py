@@ -210,8 +210,10 @@ def looks_submitted(page) -> bool:
         txt = page.locator("body").inner_text(timeout=3000)[:4000]
     except Exception:
         return False
+    if page.locator(WD_NEXT).count():
+        return False                                    # still inside the application
     return bool(re.search(r"application (has been |was )?submitted|thank you for (applying|your application)|"
-                          r"successfully submitted|^\s*welcome,|my applications|candidate home", txt, re.I | re.M))
+                          r"successfully submitted|you have (already )?applied", txt, re.I | re.M))
 
 
 WD_NEXT = '[data-automation-id="bottom-navigation-next-button"], [data-automation-id="pageFooterNextButton"]'
@@ -416,7 +418,7 @@ def apply(only: str | None = None):
                     console.print("\n   [bold green]🟢 Stopped before the final Submit.[/] Please review EVERYTHING in the "
                                   "browser — especially anything listed above — then click Submit yourself.")
                     console.print(f"   Drafted answers to copy/paste if needed: {folder.relative_to(paths.ROOT)}/answers.txt")
-                    if getattr(rep, "submitted_seen", False) or looks_submitted(page):
+                    if getattr(rep, "submitted_seen", False):
                         console.print("   It looks like you've already submitted this one.")
                     else:
                         ask("After you've clicked Submit (or decided not to), press Enter.")
