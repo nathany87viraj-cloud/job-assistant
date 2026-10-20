@@ -372,3 +372,13 @@ def test_referral_answers():
     assert a.answer_for("Have you been referred by an employee of a government agency?", "dropdown") is None
     plain = Answerer(profile, {"country": "USA"}, "Workday")                 # no referral → normal answer
     assert plain.answer_for("How Did You Hear About Us?*", "dropdown").value != "Employee Referral"
+
+
+def test_program_key_groups_cities():
+    from assistant.filters import program_key
+    a = program_key("Bank of America", "Merrill Advisor Development Program - Financial Advisor: Tampa Market")
+    b = program_key("Bank of America", "Merrill Advisor Development Program- Financial Advisor: Greater Springfield")
+    assert a == b
+    assert program_key("Wells Fargo", "Corporate Banking Analyst - Fund Finance") != \
+           program_key("Wells Fargo", "Corporate Banking Analyst - Healthcare")
+    assert program_key("Barclays", "2027 Operations Analyst Graduate Programme Glasgow") != ""

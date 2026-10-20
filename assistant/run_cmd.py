@@ -9,7 +9,7 @@ from rich.console import Console
 from rich.table import Table
 
 from . import paths
-from .filters import COUNTRY_TABS, detect_country, title_passes
+from .filters import COUNTRY_TABS, detect_country, program_key, title_passes
 from .models import Job
 from .portals import apply_portal_info
 from .scoring import evaluate, min_years_required
@@ -82,6 +82,8 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
     console.print(f"📒 Tracker: {paths.TRACKER.name}" + (f"  (backup → backups/{bkp.name})" if bkp else "  (created new)"))
     known_ids, known_links = tracker.known()
     seen = {} if recheck else _seen_load()
+    done_programs = {program_key(str(r["Company"]), str(r["Role"])) for r in tracker.job_rows()
+                     if str(r["Status"]) in ("Submitted", "Prepared", "Interview", "Offer")}
     one_app = {c.lower() for c in settings.get("one_application_per_season") or []}
     used_up = {str(r["Company"]).lower() for r in tracker.job_rows()
                if str(r["Status"]) == "Submitted" and str(r["Company"]).lower() in one_app}
@@ -152,7 +154,18 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
     for j in new_jobs:
         if j.deadline and j.deadline < today:
             j.notes += f"Stated deadline {j.deadline:%m/%d/%y} has passed — check if still open. "
+    # One letter per program: skip a role you've already applied to/prepared in another city,
+    # and draft only the first of several cities posted at once (the others are noted).
+    drafted_keys = set(done_programs)
+    for j in sorted(new_jobs, key=lambda j: -j.score):
+        k = program_key(j.company, j.title)
+        if k in drafted_keys:
+            j.notes += "Same role as one you've already applied to/prepared in another city — not drafted. "
+            j.score_note_same = True
+        else:
+            drafted_keys.add(k)
     eligible = sorted([j for j in new_jobs if j.score >= threshold and not j.blockers
+                       and not getattr(j, "score_note_same", False)
                        and not (j.deadline and j.deadline < today)],
                       key=lambda j: (j.deadline or date(2100, 1, 1), -j.score))
     drafted_ok, drafted_review, draft_fail = [], [], []
@@ -206,6 +219,9 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
             if not title_passes(job.title, job.employment_type):   # rules may have tightened since it was found
                 continue
             if job.company.lower() in used_up:
+                continue
+            k = program_key(job.company, job.title)
+            if k in done_programs or k in {program_key(j.company, j.title) for _, j in backlog}:
                 continue
             backlog.append((row, job))
         backlog.sort(key=lambda rj: (rj[1].deadline or date(2100, 1, 1), -rj[1].score))

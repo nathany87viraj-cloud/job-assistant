@@ -131,3 +131,14 @@ def program_type(title: str) -> str:
 
 PROGRAM_TYPES = ["Rotational / Leadership Program", "Analyst / Graduate Program", "Advisory / Consulting",
                  "Financial Analyst", "Business / Data Analyst", "Other Analyst / Associate"]
+
+
+def program_key(company: str, title: str) -> str:
+    """Same role in different cities → same key. 'Merrill Advisor Development Program - Financial Advisor: Tampa Market'
+    and '… : Greater Denver' both become 'bank of america|merrill advisor development program financial advisor'."""
+    t = title.lower().split(":")[0]
+    t = re.sub(r"\(.*?\)", " ", t)
+    t = re.sub(r"\s[-–—]\s*(london|new york|charlotte|chicago|singapore|bengaluru|bangalore|mumbai|glasgow|knutsford|"
+               r"dallas|houston|tampa|denver|boston|san francisco|[a-z ]*, [a-z]{2}|[a-z ]* market|multiple locations).*$", " ", t)
+    t = re.sub(r"[^a-z0-9 ]+", " ", t)
+    return f"{company.lower()}|{' '.join(t.split())}"
