@@ -167,7 +167,7 @@ def write_note(counts: dict, actions: list[dict], today: date) -> bool:
             elif a["due"]:
                 when = f"due <b>{date.fromisoformat(a['due']):%a %b %d}</b>"
             else:
-                when = f"email {date.fromisoformat(a['email']):%b %d} — check for a date"
+                when = f"<b>ASAP</b> (no deadline given · email {date.fromisoformat(a['email']):%b %d})"
             lines.append(f"<li>{a['n']}. {h.escape(a['what'])} — <b>{h.escape(a['company'])}</b> — {when}</li>")
         lines.append("</ul><p><i>Finished one? Tell Claude 'done with 1' (or run ./jobs done 1).</i></p><ul>")
         lines.append("</ul>")

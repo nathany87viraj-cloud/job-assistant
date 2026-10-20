@@ -130,15 +130,45 @@ def classify(text: str) -> str | None:
     return None
 
 
+_WORDNUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+            "ten": 10, "fourteen": 14, "a": 1, "an": 1}
+
+
+def _n(x: str) -> int:
+    return int(x) if x.isdigit() else _WORDNUM.get(x.lower(), 0)
+
+
 def due_date(text: str, received: date) -> date | None:
-    m = re.search(r"within (\d{1,2}) (calendar |business )?days", text, re.I)
-    if m:
-        return received + timedelta(days=int(m.group(1)))
-    m = re.search(r"(by|before|no later than|deadline[: ]+)\s*((mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s*)?"
-                  r"((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?(,?\s*\d{4})?)", text, re.I)
+    """Deadline in an email, counted from the day the email ARRIVED when it's relative
+    ("within 5 days", "48 hours", "7 days from receiving this email", "expires in a week"…)."""
+    t = re.sub(r"\s+", " ", text or "")
+    num = r"(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|fourteen|a|an)"
+    unit = r"(business days?|working days?|calendar days?|days?|hours?|weeks?)"
+    rel = re.search(
+        rf"(within|in the next|no later than|in|over the next|have|expires? in|expire after|valid for|available for)\s+"
+        rf"(the )?{num}\s*\(?\d*\)?\s*{unit}"
+        rf"|{num}\s*\(?\d*\)?\s*{unit}\s+(from|of|after) (the )?(date of |receipt|receiving|receiv|this (email|message|invitation))", t, re.I)
+    if rel:
+        g = [x for x in rel.groups() if x]
+        n = next((_n(x) for x in g if re.fullmatch(num, x, re.I) and _n(x)), 0)
+        u = next((x.lower() for x in g if re.fullmatch(unit, x, re.I)), "days")
+        if n:
+            if u.startswith("hour"):
+                return received + timedelta(days=max(1, -(-n // 24)))
+            if u.startswith("week"):
+                return received + timedelta(days=7 * n)
+            if u.startswith(("business", "working")):
+                d, left = received, n
+                while left:
+                    d += timedelta(days=1)
+                    left -= d.weekday() < 5
+                return d
+            return received + timedelta(days=n)
+    m = re.search(r"(by|before|no later than|deadline[: ]+|due (on|by)?)\s*((mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s*)?"
+                  r"((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(st|nd|rd|th)?(,?\s*\d{4})?)", t, re.I)
     if m:
         try:
-            d = dateparser.parse(m.group(4), default=datetime(received.year, 1, 1)).date()
+            d = dateparser.parse(m.group(5), default=datetime(received.year, 1, 1)).date()
             return d if d >= received else d.replace(year=d.year + 1)
         except (ValueError, OverflowError):
             return None

@@ -427,3 +427,17 @@ def test_inbox_real_wordings():
     assert classify("You're almost done! Citigroup is hoping you'll finish the Plum portion of your application.") == "Action needed"
     assert classify("To complete the final step of your application, we invite you to submit the following survey") == "Action needed"
     assert classify("We'd like to invite you to a first-round interview next week") == "Interview"
+
+
+def test_due_dates_from_email_received():
+    from datetime import date
+    from assistant.inbox_cmd import due_date
+    got = date(2026, 10, 20)   # a Tuesday
+    assert due_date("Please complete it within 5 days.", got) == date(2026, 10, 25)
+    assert due_date("You have 7 days from receiving this email to finish.", got) == date(2026, 10, 27)
+    assert due_date("Complete within 48 hours", got) == date(2026, 10, 22)
+    assert due_date("The link expires in one week", got) == date(2026, 10, 27)
+    assert due_date("within five (5) business days", got) == date(2026, 10, 27)
+    assert due_date("in the next 3 days", got) == date(2026, 10, 23)
+    assert due_date("Please submit by October 30", got) == date(2026, 10, 30)
+    assert due_date("Please complete your profile as soon as possible.", got) is None
