@@ -177,7 +177,8 @@ def write_note(counts: dict, actions: list[dict], today: date) -> bool:
     c = counts
     need = len(actions)
     summary = (f"🔴 {need} need you" if need else "🟢 Nothing needs you") + \
-              f" · ✅ {c['submitted']} applied · 📝 {c['ready']} ready" + (f" · 🎤 {c['interviews']} interviews" if c["interviews"] else "")
+              f" · ✅ {c['submitted']} applied" + (f" ({c.get('rejected', 0)} rejected)" if c.get("rejected") else "") + \
+              f" · 📝 {c['ready']} ready" + (f" · 🎤 {c['interviews']} interviews" if c["interviews"] else "")
     lines = [f"<h2>Job To-Do</h2><p><b>{h.escape(summary)}</b></p>"]
     for a in actions:
         if a.get("overdue"):
@@ -210,7 +211,8 @@ def write_note(counts: dict, actions: list[dict], today: date) -> bool:
 
 def note_counts(tracker: Tracker, n: dict) -> dict:
     rows = list(tracker.job_rows())
-    return {"submitted": sum(1 for r in rows if str(r["Status"]) == "Submitted"),
+    return {"submitted": sum(1 for r in rows if str(r["Status"]) in ("Submitted", "Interview", "Offer", "Rejected")),
+            "rejected": sum(1 for r in rows if str(r["Status"]) == "Rejected"),
             "interviews": sum(1 for r in rows if str(r["Status"]) == "Interview"),
             "ready": n["ready"], "due": n["due"]}
 
