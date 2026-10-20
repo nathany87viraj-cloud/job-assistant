@@ -396,3 +396,24 @@ def test_inbox_classifier():
     assert "nera" in company_aliases("Marsh McLennan (NERA)")
     assert due_date("Please complete the assessment within 5 days", date(2026, 10, 20)) == date(2026, 10, 25)
     assert due_date("Complete it by October 27", date(2026, 10, 20)) == date(2026, 10, 27)
+
+
+def test_email_actions_kept_until_due(tmp_path, monkeypatch):
+    import json
+    from datetime import date
+    from assistant import daily_cmd
+    monkeypatch.setattr(paths, "CACHE", tmp_path)
+    monkeypatch.setattr(daily_cmd, "ACTIONS", tmp_path / "email_actions.json")
+    (tmp_path / "inbox_findings.json").write_text(json.dumps([
+        {"n": 1, "date": "2026-10-20", "kind": "Assessment", "company": "Citi", "subject": "Complete your HireVue", "due": "2026-10-24"},
+        {"n": 2, "date": "2026-10-20", "kind": "Rejected", "company": "Shell", "subject": "Update", "due": None},
+        {"n": 3, "date": "2026-10-19", "kind": "Interview", "company": "Marsh McLennan (NERA)", "subject": "Interview", "due": None}]))
+    acts = daily_cmd.remember_email_actions(date(2026, 10, 21))
+    assert [(a["what"], a["company"], a["due"]) for a in acts] == [
+        ("Online screening / assessment", "Citi", "2026-10-24"), ("Interview invite", "NERA", None)]
+    (tmp_path / "inbox_findings.json").write_text("[]")                     # next day: no new emails…
+    assert len(daily_cmd.remember_email_actions(date(2026, 10, 23))) == 2   # …still remembered
+    later = daily_cmd.remember_email_actions(date(2026, 10, 27))
+    assert len(later) == 2 and later[0]["overdue"]                          # never dropped — shown as OVERDUE
+    assert daily_cmd.mark_done([1], date(2026, 10, 27)) == ["Online screening / assessment — Citi"]
+    assert [a["company"] for a in daily_cmd.remember_email_actions(date(2026, 10, 27))] == ["NERA"]

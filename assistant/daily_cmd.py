@@ -38,7 +38,7 @@ def build_todo(tracker: Tracker, today: date) -> dict:
     findings = json.loads((paths.CACHE / "inbox_findings.json").read_text()) if (paths.CACHE / "inbox_findings.json").exists() else []
     fresh = [f for f in findings if f["date"] >= (today - timedelta(days=2)).isoformat()]
     emails = [[f"#{f['n']}", f["kind"], f["company"], f["subject"][:70],
-               f"due {f['due']}" if f.get("due") else ""] for f in fresh if f["kind"] != "Received"]
+               f"due {f['due']}" if f.get("due") else ""] for f in fresh if f["kind"] not in ("Received",)]
     sections.append(("📧 Emails that need you (tell Claude 'apply inbox #…' or run ./jobs inbox --apply …)",
                      ["#", "Type", "Company", "Subject", "Due"], emails))
 
@@ -110,22 +110,71 @@ def build_todo(tracker: Tracker, today: date) -> dict:
             "_sections": sections}
 
 
-def write_note(sections: list, today: date, counts: dict) -> bool:
-    """Put the to-do into an Apple Notes note called "Job To-Do" (for the Notes widget)."""
+ACTIONS = paths.CACHE / "email_actions.json"
+LABEL = {"Assessment": "Online screening / assessment", "Interview": "Interview invite",
+         "Action needed": "Action needed", "Offer": "OFFER"}
+
+
+def remember_email_actions(today: date) -> list[dict]:
+    """Keep every email that needs you (from inbox scans) until it's due — so nothing is missed."""
+    store = json.loads(ACTIONS.read_text()) if ACTIONS.exists() else {}
+    findings = json.loads((paths.CACHE / "inbox_findings.json").read_text()) \
+        if (paths.CACHE / "inbox_findings.json").exists() else []
+    for f in findings:
+        if f["kind"] in LABEL:
+            key = f"{f['date']}|{f['company']}|{f['subject'][:60]}"
+            store.setdefault(key, {"what": LABEL[f["kind"]], "company": display_name(f["company"]),
+                                   "due": f.get("due"), "email": f["date"], "subject": f["subject"][:80]})
+    # Nothing is dropped automatically — past-due items show as OVERDUE until you mark them done.
+    paths.CACHE.mkdir(exist_ok=True)
+    ACTIONS.write_text(json.dumps(store, indent=1))
+    items = [dict(v, key=k) for k, v in store.items() if not v.get("done")]
+    items.sort(key=lambda v: (v["due"] or "9999", v["email"]))
+    for i, v in enumerate(items, 1):
+        v["n"] = i
+        v["overdue"] = bool(v["due"] and v["due"] < today.isoformat())
+    return items
+
+
+def mark_done(numbers: list[int], today: date) -> list[str]:
+    items = remember_email_actions(today)
+    store = json.loads(ACTIONS.read_text())
+    done = []
+    for v in items:
+        if v["n"] in numbers:
+            store[v["key"]]["done"] = today.isoformat()
+            done.append(f"{v['what']} — {v['company']}")
+    ACTIONS.write_text(json.dumps(store, indent=1))
+    return done
+
+
+def display_name(company: str) -> str:
+    m = re.match(r"^(.*?)\s*\((.*)\)$", company)
+    return m.group(2).split("/")[0].strip() if m else company
+
+
+def write_note(counts: dict, actions: list[dict], today: date) -> bool:
+    """The widget note: your counter + emails that need action. Nothing else."""
     import html as h
-    parts = [f"<h1>Job To-Do</h1><p><i>{today:%a %b %d} · updated {datetime.now():%I:%M %p}</i></p>"]
-    for title, headers, items in sections:
-        if title.startswith("📊"):
-            parts.append("<p><b>" + h.escape(title) + "</b>: " +
-                         " · ".join(f"{h.escape(str(a))} {b}" for a, b in items) + "</p>")
-            continue
-        if not items:
-            continue
-        parts.append(f"<h3>{h.escape(title.split(' (')[0].split(' — ')[0])}</h3><ul>")
-        for it in items[:12]:
-            parts.append("<li>" + h.escape(" · ".join(str(x) for x in it if str(x).strip())) + "</li>")
-        parts.append("</ul>")
-    body = "".join(parts).replace("\\", "\\\\").replace('"', '\\"')
+    lines = [f"<h1>Job To-Do</h1><p><i>{today:%a %b %d}</i></p>"]
+    if actions:
+        lines.append("<h3>From your email</h3><ul>")
+        for a in actions:
+            if a.get("overdue"):
+                when = f"<b>OVERDUE</b> (was due {date.fromisoformat(a['due']):%b %d})"
+            elif a["due"]:
+                when = f"due <b>{date.fromisoformat(a['due']):%a %b %d}</b>"
+            else:
+                when = f"email {date.fromisoformat(a['email']):%b %d} — check for a date"
+            lines.append(f"<li>{a['n']}. {h.escape(a['what'])} — <b>{h.escape(a['company'])}</b> — {when}</li>")
+        lines.append("</ul><p><i>Finished one? Tell Claude 'done with 1' (or run ./jobs done 1).</i></p><ul>")
+        lines.append("</ul>")
+    else:
+        lines.append("<p>📭 No job emails need action.</p>")
+    c = counts
+    lines.append(f"<p>✅ {c['submitted']} submitted · 📝 {c['ready']} ready to apply · "
+                 f"🎤 {c['interviews']} interviews" + (f" · ⏰ {c['due']} deadline(s) this week" if c["due"] else "") + "</p>")
+    body = "".join(lines).replace("\\", "\\\\").replace('"', '\\"')
     script = f'''
     tell application "Notes"
       set acct to default account
@@ -139,6 +188,13 @@ def write_note(sections: list, today: date, counts: dict) -> bool:
     end tell'''
     r = subprocess.run(["osascript", "-"], input=script, capture_output=True, text=True, timeout=60)
     return r.returncode == 0
+
+
+def note_counts(tracker: Tracker, n: dict) -> dict:
+    rows = list(tracker.job_rows())
+    return {"submitted": sum(1 for r in rows if str(r["Status"]) == "Submitted"),
+            "interviews": sum(1 for r in rows if str(r["Status"]) == "Interview"),
+            "ready": n["ready"], "due": n["due"]}
 
 
 def daily():
@@ -162,9 +218,14 @@ def daily():
     t = Tracker(paths.TRACKER)
     n = build_todo(t, today)
     t.save(interactive=False)
-    if not write_note(n["_sections"], today, n):
+    actions = remember_email_actions(today)
+    if not write_note(note_counts(t, n), actions, today):
         console.print("[yellow]Couldn't update the 'Job To-Do' note in Apple Notes (allow access if macOS asks).[/]")
-    bits = [f"{n['due']} deadline(s) this week" if n["due"] else "", f"{n['emails']} email(s) to check" if n["emails"] else "",
-            f"{n['actions']} action item(s)" if n["actions"] else "", f"{n['ready']} ready to apply"]
-    notify("Job to-do ready", " · ".join(b for b in bits if b) + " — open the To Do tab in job_tracker.xlsx")
+    if actions:
+        a = actions[0]
+        notify("Job email needs you", f"{a['what']} — {a['company']}" +
+               (" — OVERDUE" if a.get("overdue") else f" — due {a['due']}" if a["due"] else "") +
+               (f" (+{len(actions) - 1} more)" if len(actions) > 1 else ""))
+    else:
+        notify("Job to-do", f"No job emails need action · {n['ready']} ready to apply")
     console.print("✓ To Do tab updated.")

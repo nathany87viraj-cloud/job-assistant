@@ -23,6 +23,8 @@ def main():
     sub.add_parser("status", help="show pipeline and deadlines in the next 7 days")
     sub.add_parser("daily", help="once-a-day routine: run + inbox + To Do tab + Notes widget")
     sub.add_parser("todo", help="rebuild just the To Do tab and the Notes widget (quick)")
+    dn = sub.add_parser("done", help="mark email to-do item(s) as done, e.g. ./jobs done 1,3")
+    dn.add_argument("numbers")
     ib = sub.add_parser("inbox", help="read job emails from the Mail app and suggest tracker updates")
     ib.add_argument("--days", type=int, help="how many days back to look")
     ib.add_argument("--apply", help="apply these numbered suggestions, e.g. 1,3,4")
@@ -44,12 +46,21 @@ def main():
             daily()
         elif a.cmd == "todo":
             from datetime import date
-            from .daily_cmd import build_todo, write_note
+            from .daily_cmd import build_todo, note_counts, remember_email_actions, write_note
             from .tracker import Tracker
             t = Tracker(paths.TRACKER)
             n = build_todo(t, date.today())
             t.save()
-            print("To Do tab updated." + ("" if write_note(n["_sections"], date.today(), n) else " (Apple Notes not updated)"))
+            ok = write_note(note_counts(t, n), remember_email_actions(date.today()), date.today())
+            print("To Do tab and note updated." if ok else "To Do tab updated (Apple Notes not updated).")
+        elif a.cmd == "done":
+            from datetime import date
+            from .daily_cmd import build_todo, mark_done, note_counts, remember_email_actions, write_note
+            from .tracker import Tracker
+            for d in mark_done([int(x) for x in a.numbers.split(",") if x.strip()], date.today()):
+                print("✓ done:", d)
+            t = Tracker(paths.TRACKER)
+            write_note(note_counts(t, build_todo(t, date.today())), remember_email_actions(date.today()), date.today())
         elif a.cmd == "inbox":
             from .inbox_cmd import apply as inbox_apply, scan
             if a.apply:
