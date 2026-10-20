@@ -325,6 +325,8 @@ def apply(only: str | None = None):
     from playwright.sync_api import sync_playwright
 
     profile = paths.load_profile()
+    for m in paths.sync_resumes(profile):
+        console.print(m)
     if not paths.TRACKER.exists():
         console.print("No tracker yet — run ./jobs run first.")
         return

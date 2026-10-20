@@ -337,3 +337,16 @@ def test_test_scores():
         assert scores["SAT"] in a.answer_for("Please provide SAT/ACT Scores", "text").value
         assert a.answer_for("SAT score", "number").value == scores["SAT"]
     assert a.answer_for("GMAT score", "number") is None          # not in profile → left for you
+
+
+def test_resume_sync(tmp_path, monkeypatch):
+    src, store = tmp_path / "cv.pdf", tmp_path / "data"
+    src.write_bytes(b"%PDF new")
+    (store / "resumes").mkdir(parents=True)
+    (store / "resumes" / "r.pdf").write_bytes(b"%PDF old")
+    monkeypatch.setattr(paths, "MY_DATA", store)
+    prof = {"resumes": [{"name": "Kelley", "file": "resumes/r.pdf", "source": str(src)}]}
+    assert paths.sync_resumes(prof)                                   # changed → copied
+    assert (store / "resumes" / "r.pdf").read_bytes() == b"%PDF new"
+    assert list((store / "resumes").glob("r_old_*.pdf"))              # old version kept
+    assert paths.sync_resumes(prof) == []                              # unchanged → nothing to do

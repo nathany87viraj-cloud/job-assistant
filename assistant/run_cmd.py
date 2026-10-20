@@ -75,6 +75,8 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
     log_lines = [f"Run {datetime.now():%Y-%m-%d %H:%M}", ""]
 
     console.rule("[bold]Job assistant — run")
+    for m in paths.sync_resumes(profile):
+        console.print(m)
     bkp = backup(paths.TRACKER, paths.BACKUPS)
     tracker = Tracker(paths.TRACKER)
     console.print(f"📒 Tracker: {paths.TRACKER.name}" + (f"  (backup → backups/{bkp.name})" if bkp else "  (created new)"))
