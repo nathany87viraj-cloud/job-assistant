@@ -409,13 +409,13 @@ def test_email_actions_kept_until_due(tmp_path, monkeypatch):
         {"n": 2, "date": "2026-10-20", "kind": "Rejected", "company": "Shell", "subject": "Update", "due": None},
         {"n": 3, "date": "2026-10-19", "kind": "Interview", "company": "Marsh McLennan (NERA)", "subject": "Interview", "due": None}]))
     acts = daily_cmd.remember_email_actions(date(2026, 10, 21))
-    assert [(a["what"], a["company"], a["due"]) for a in acts] == [
+    assert [(a["what"].split(":")[0], a["company"], a["due"]) for a in acts] == [
         ("Online screening / assessment", "Citi", "2026-10-24"), ("Interview invite", "NERA", None)]
     (tmp_path / "inbox_findings.json").write_text("[]")                     # next day: no new emails…
     assert len(daily_cmd.remember_email_actions(date(2026, 10, 23))) == 2   # …still remembered
     later = daily_cmd.remember_email_actions(date(2026, 10, 27))
     assert len(later) == 2 and later[0]["overdue"]                          # never dropped — shown as OVERDUE
-    assert daily_cmd.mark_done([1], date(2026, 10, 27)) == ["Online screening / assessment — Citi"]
+    assert daily_cmd.mark_done([1], date(2026, 10, 27))[0].startswith("Online screening / assessment")
     assert [a["company"] for a in daily_cmd.remember_email_actions(date(2026, 10, 27))] == ["NERA"]
 
 

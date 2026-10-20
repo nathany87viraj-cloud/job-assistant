@@ -123,7 +123,9 @@ def remember_email_actions(today: date) -> list[dict]:
     for f in findings:
         if f["kind"] in LABEL:
             key = f"{f['company']}|{re.sub(r'^\[external\]\s*', '', f['subject'].lower())[:60]}"   # repeat reminders = one item
-            store.setdefault(key, {"what": LABEL[f["kind"]], "company": display_name(f["company"]),
+            subj = re.sub(r"^\[external\]\s*", "", f["subject"], flags=re.I).strip()
+            what = LABEL[f["kind"]] if f["kind"] in ("Interview", "Offer") else f"{LABEL[f['kind']]}: {subj[:70]}"
+            store.setdefault(key, {"what": what, "company": display_name(f["company"]),
                                    "due": f.get("due"), "email": f["date"], "subject": f["subject"][:80]})
     # Nothing is dropped automatically — past-due items show as OVERDUE until you mark them done.
     paths.CACHE.mkdir(exist_ok=True)
