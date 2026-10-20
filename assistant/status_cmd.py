@@ -1,3 +1,4 @@
+import re
 """`status` — pipeline counts and deadlines in the next 7 days. Read-only: never changes the tracker."""
 from collections import Counter
 from datetime import date
@@ -46,6 +47,12 @@ def status():
                       str(r["Role"])[:46], str(r["Status"]), style=style)
         console.print(d)
 
+    actions = [r for r in rows if "ACTION:" in str(r.get("Notes") or "")]
+    if actions:
+        console.rule("[bold]Action items from your email")
+        for r in actions:
+            note = re.search(r"ACTION:[^|]*", str(r["Notes"])).group(0)
+            console.print(f"  • {r['Company']}: {note}")
     accounts = tracker.accounts()
     prepared = [r for r in rows if str(r["Status"]) == "Prepared"]
     held = [r for r in prepared if str(r.get("Notes") or "").upper().startswith("ON HOLD")]

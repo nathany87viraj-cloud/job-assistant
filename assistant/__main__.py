@@ -6,6 +6,7 @@ import warnings
 warnings.filterwarnings("ignore", message=".*doesn't match a supported version.*")
 
 from .tracker import TrackerError  # noqa: E402
+from . import paths  # noqa: E402
 
 
 def main():
@@ -20,6 +21,12 @@ def main():
     r.add_argument("--recheck", action="store_true", help="re-look at jobs previously skipped")
 
     sub.add_parser("status", help="show pipeline and deadlines in the next 7 days")
+    sub.add_parser("daily", help="once-a-day routine: run + inbox + To Do tab + Notes widget")
+    sub.add_parser("todo", help="rebuild just the To Do tab and the Notes widget (quick)")
+    ib = sub.add_parser("inbox", help="read job emails from the Mail app and suggest tracker updates")
+    ib.add_argument("--days", type=int, help="how many days back to look")
+    ib.add_argument("--apply", help="apply these numbered suggestions, e.g. 1,3,4")
+    ib.add_argument("--pick", help="for 'which application?' rows: 3=2 means row 3 → choice 2 (comma-separate several)")
     ap = sub.add_parser("apply", help="fill applications for Prepared jobs (you submit)")
     ap.add_argument("--only", help="only jobs whose company/role contains this text (e.g. 'Citi')")
 
@@ -32,6 +39,24 @@ def main():
         elif a.cmd == "status":
             from .status_cmd import status
             status()
+        elif a.cmd == "daily":
+            from .daily_cmd import daily
+            daily()
+        elif a.cmd == "todo":
+            from datetime import date
+            from .daily_cmd import build_todo, write_note
+            from .tracker import Tracker
+            t = Tracker(paths.TRACKER)
+            n = build_todo(t, date.today())
+            t.save()
+            print("To Do tab updated." + ("" if write_note(n["_sections"], date.today(), n) else " (Apple Notes not updated)"))
+        elif a.cmd == "inbox":
+            from .inbox_cmd import apply as inbox_apply, scan
+            if a.apply:
+                picks = {int(k): int(v) for k, v in (p.split("=") for p in (a.pick or "").split(",") if "=" in p)}
+                inbox_apply([int(x) for x in a.apply.split(",") if x.strip()], picks)
+            else:
+                scan(a.days)
         elif a.cmd == "apply":
             from .apply_cmd import apply
             apply(only=a.only)

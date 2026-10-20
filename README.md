@@ -148,10 +148,34 @@ It goes through every job with **Status = Prepared**, earliest deadline first, i
 
 ---
 
+## Daily routine (automatic, 7:00 AM)
+
+Every morning at **7:00 AM** (or when your Mac next wakes) the assistant runs `./jobs daily` by itself:
+
+1. Copies in your latest resume / transcript from the CV folder if you changed them.
+2. `run` — checks every company for new jobs and writes up to 12 cover letters.
+3. `inbox` — reads the last few days of job emails from the **Mail app** (read-only) and lists suggested tracker updates. **Nothing is changed** until you say so.
+4. Rebuilds the **To Do** tab (first tab of `job_tracker.xlsx`) and the **"Job To-Do"** note in Apple Notes, then shows a Mac notification.
+
+**To Do sections:** emails that need you · action items (assessments, verifications) · deadlines this week · ready to apply · waiting on you (on hold / to do) · pipeline counts.
+
+**Widget:** right-click the desktop → **Edit Widgets** → **Notes** → add the *Single Note* widget → choose **Job To-Do** (folder *Job Search*).
+
+**Change or stop it:** edit `HOUR`/`MINUTE` in `schedule_daily.command` and double-click it; to stop: `./schedule_daily.command off`.
+Run it by hand any time: `./jobs daily` (full) or `./jobs todo` (just rebuild the To Do tab + note, a few seconds).
+Logs: `logs/daily.log`.
+
+**Email updates:** the To Do lists them numbered. Apply the ones you agree with:
+```bash
+./jobs inbox --apply 1,3
+```
+(or just tell Claude "apply inbox 1 and 3"). Rejections/interviews change **Status**; assessments add an **ACTION** note (with due date) that shows in `status` and the To Do.
+
 ## 7. The Excel tracker
 
 | Tab | What it is |
 |---|---|
+| **To Do** | Your daily to-do (rebuilt every morning) — emails, action items, deadlines, ready to apply |
 | **Dashboard** | Live counts by status × country and program type × country, deadlines in the next 7 days, accounts still to create |
 | **Due Soon** | Open jobs with deadlines in the next 7 days. *Rebuilt every run, so don't edit it* |
 | **USA / UK / Singapore / India / Dubai** | Your jobs (the Dubai tab covers the whole UAE) |

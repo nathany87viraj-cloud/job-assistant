@@ -382,3 +382,17 @@ def test_program_key_groups_cities():
     assert program_key("Wells Fargo", "Corporate Banking Analyst - Fund Finance") != \
            program_key("Wells Fargo", "Corporate Banking Analyst - Healthcare")
     assert program_key("Barclays", "2027 Operations Analyst Graduate Programme Glasgow") != ""
+
+
+def test_inbox_classifier():
+    from datetime import date
+    from assistant.inbox_cmd import classify, company_aliases, due_date
+    assert classify("Thank you for your application to Citi. Unfortunately we will not be moving forward") == "Rejected"
+    assert classify("Next step: complete your HireVue video interview") == "Assessment"
+    assert classify("We'd like to invite you to interview for the Analyst role") == "Interview"
+    assert classify("Thank you for applying to Gartner! We have received your application.") == "Received"
+    assert classify("Weekly newsletter: markets update") is None
+    assert "oliver wyman" in company_aliases("Marsh McLennan (Oliver Wyman / Mercer)")
+    assert "nera" in company_aliases("Marsh McLennan (NERA)")
+    assert due_date("Please complete the assessment within 5 days", date(2026, 10, 20)) == date(2026, 10, 25)
+    assert due_date("Complete it by October 27", date(2026, 10, 20)) == date(2026, 10, 27)
