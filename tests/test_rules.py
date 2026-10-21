@@ -460,3 +460,16 @@ def test_visa_text_box_never_bare_yes():
     box = us.answer_for(q, "textarea").value                                 # the typing box: a sentence
     assert box not in ("Yes", "No") and "F-1" in box and "OPT" in box
     assert "F-1" in us.answer_for("Please describe your visa status", "textarea").value
+
+
+def test_identity_questions_left_for_you():
+    from assistant.answers import SKIP_EEO, Answer, Answerer, pick_option
+    profile = yaml.safe_load(open(paths.PROFILE))
+    a = Answerer(profile, {"country": "USA"}, "Workday")
+    for q in ("My Gender Identity Is", "Sexual Orientation", "The Pronoun I Prefer Is", "How do you identify?",
+              "Which of the following best describes your sexual orientation?"):
+        assert a.answer_for(q, "dropdown") == SKIP_EEO, q
+    opts = ["Cisgender", "Transgender Male", "Transgender Female", "Non-binary", "I prefer not to answer"]
+    assert pick_option(opts, Answer("Male", alts=("Man",))) is None                 # never "Transgender Male"
+    assert pick_option(["Male", "Transgender Male", "Female"], Answer("Male")) == "Male"
+    assert pick_option(["Man", "Woman", "Trans man"], Answer("Male", alts=("Man",))) == "Man"

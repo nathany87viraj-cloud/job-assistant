@@ -147,7 +147,8 @@ class Answerer:
         vd = self.p.get("voluntary_disclosures") or {}
         if any("british" in o.lower() for o in options):
             return SKIP_EEO                      # UK-style categories — yours to choose
-        if re.search(r"sexual orientation|\bpronouns?\b|transgender|lgbt", l):
+        if re.search(r"sexual orientation|orientation|\bpronouns?\b|transgender|lgbt|gender identity|identity is|"
+                     r"cisgender|how do you identify|sexuality", l) and not re.search(r"race|ethnic", l):
             return SKIP_EEO
         if re.search(r"hispanic|latin[oa]", l) and not re.search(r"\brace\b|ethnicit", l):
             v = vd.get("hispanic_or_latino")
@@ -361,7 +362,14 @@ def pick_option(options: list[str], answer: Answer) -> str | None:
     return None
 
 
+QUALIFIERS = re.compile(r"\b(transgender|trans|non[- ]?binary|cisgender|cis|genderqueer|gender[- ]?fluid|queer|gay|"
+                        r"lesbian|bisexual|asexual|pansexual|two[- ]spirit|intersex|agender)\b", re.I)
+
+
 def _pick_one(options: list[str], answer: Answer) -> str | None:
+    # Never choose an option that adds an identity word your own answer doesn't contain
+    # ("Male" must never become "Transgender Male").
+    options = [o for o in options if not (QUALIFIERS.search(o) and not QUALIFIERS.search(answer.value))]
     opts = [o for o in options if o and not re.match(r"^\s*(select|choose|--|please select)", o, re.I)]
     if not opts:
         return None
