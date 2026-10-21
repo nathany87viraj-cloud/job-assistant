@@ -281,8 +281,14 @@ class Answerer:
         ]
 
         # A text box asking for DETAILS of your visa situation gets a sentence, not "Yes"/"No".
-        if kind in ("text", "textarea") and re.search(r"sponsor|visa|work authori[sz]ation|immigration|right to work", l) \
-                and re.search(r"detail|explain|describe|provide|specify|please list|tell us|what (type|kind)|status", l):
+        wants_words = kind == "textarea" or re.search(r"detail|explain|describe|provide|specify|please list|tell us|"
+                                                      r"what (type|kind)|status|which visa|elaborate", l)
+        if kind in ("text", "textarea") and wants_words and re.search(
+                r"sponsor|visa|work authori[sz]ation|immigration|right to work|authori[sz]ed to work|permitted to work|"
+                r"eligible to work", l):
+            # A typing box about visas ALWAYS gets a sentence — never a bare "Yes"/"No".
+            if self.auth.get("detail"):
+                return Answer(self.auth["detail"], "work authorization (profile.yaml)")
             cit = self.p.get("work_authorization", {}).get("citizenship", "")
             status = (self.auth.get("status") or "").rstrip(".")
             if not self.auth.get("authorized_now"):

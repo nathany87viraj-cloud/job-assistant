@@ -449,3 +449,14 @@ def test_short_action_labels():
     assert short_action({"subject": "Oliver Wyman - Data and Analytics Application", "what": "",
                          "detail": "To complete the final step of your application, submit the following survey"}) == "finish application survey"
     assert short_action({"subject": "Next step: HireVue", "what": ""}) == "HireVue video interview"
+
+
+def test_visa_text_box_never_bare_yes():
+    from assistant.answers import Answerer
+    profile = yaml.safe_load(open(paths.PROFILE))
+    us = Answerer(profile, {"country": "USA"}, "Workday")
+    q = "Will you now or in the future require sponsorship for employment visa to work in the country you are applying to?"
+    assert us.answer_for(q, "dropdown").value == "Yes"                      # the dropdown: Yes
+    box = us.answer_for(q, "textarea").value                                 # the typing box: a sentence
+    assert box not in ("Yes", "No") and "F-1" in box and "OPT" in box
+    assert "F-1" in us.answer_for("Please describe your visa status", "textarea").value
