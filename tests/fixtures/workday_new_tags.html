@@ -1,0 +1,29 @@
+<!doctype html><html><body>
+<div data-automation-id="education-1">
+  <label>School or University <input data-automation-id="school" value="Indiana University Bloomington"></label>
+  <div data-automation-id="formField-fieldOfStudy"><label>Field of Study</label>
+    <div data-automation-id="multiselectInputContainer"><input data-automation-id="searchBox" placeholder="Search"
+         onkeydown="if(event.key==='Enter') search(this, ['Finance','Financial Engineering','Accounting'])"></div>
+    <ul aria-label="items selected" role="listbox"></ul></div>
+</div>
+<div data-automation-id="formField-skills"><label>Type to Add Skills</label>
+  <div data-automation-id="multiselectInputContainer"><input data-automation-id="searchBox" placeholder="Search"
+       onkeydown="if(event.key==='Enter') search(this, SK)"></div>
+  <ul aria-label="items selected" role="listbox"></ul></div>
+<ul id="list"></ul>
+<script>
+const SK=['Microsoft Excel','Excellent Communication','Pivot Tables','Power Query','Microsoft Power BI','Microsoft Access',
+          'R (Programming Language)','Financial Statement Analysis','Data Analysis','Alloys'];
+function tag(field, text){ const ul=field.querySelector('ul[aria-label="items selected"]'); const li=document.createElement('li');
+  li.setAttribute('role','presentation'); const d=document.createElement('div'); d.setAttribute('role','option'); d.tabIndex=-1;
+  d.setAttribute('aria-label', text+', press delete to clear value.'); d.innerText=text;
+  d.onkeydown=e=>{ if(e.key==='Delete'||e.key==='Backspace') li.remove(); }; li.appendChild(d); ul.appendChild(li); }
+function search(inp, opts){ const ul=document.getElementById('list'); ul.innerHTML='';
+  for(const o of opts.filter(o=>o.toLowerCase().includes(inp.value.toLowerCase()))){ const li=document.createElement('li');
+    li.setAttribute('role','option'); li.innerText=o; li.onclick=()=>{ tag(inp.closest('[data-automation-id^=formField]'), o); inp.value=''; ul.innerHTML=''; };
+    ul.appendChild(li); } }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') document.getElementById('list').innerHTML=''; });
+// what Workday's resume reader pre-filled
+tag(document.querySelector('[data-automation-id=formField-fieldOfStudy]'), 'Business Analytics');
+for (const s of ['Alloys','Microsoft Excel']) tag(document.querySelector('[data-automation-id=formField-skills]'), s);
+</script></body></html>

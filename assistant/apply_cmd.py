@@ -197,7 +197,8 @@ def save_snapshot(page, company: str, step: str):
         from .models import slug
         d = paths.LOGS / "apply_debug"
         d.mkdir(parents=True, exist_ok=True)
-        base = d / f"{date.today():%Y-%m-%d}_{slug(company, 25)}_{slug(step, 30) or 'page'}"
+        from datetime import datetime as _dt
+        base = d / f"{_dt.now():%Y-%m-%d_%H%M%S}_{slug(company, 25)}_{slug(step, 30) or 'page'}"
         base.with_suffix(".json").write_text(json.dumps(page.evaluate(SCAN_JS), indent=1), encoding="utf-8")
         base.with_suffix(".html").write_text(page.content(), encoding="utf-8")
     except Exception:

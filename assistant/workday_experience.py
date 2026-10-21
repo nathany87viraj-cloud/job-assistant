@@ -13,7 +13,7 @@ import re
 from difflib import SequenceMatcher
 
 from .answers import Answer, pick_option
-from .formfill import _pick_dropdown, set_checked
+from .formfill import PILL_SEL, _pick_dropdown, pill_texts, set_checked
 
 MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -242,13 +242,13 @@ def _fix_field_of_study(page, pan, edu: dict) -> list[str]:
               b.setAttribute('data-ja-fos', '1'); return true; }"""):
             return ["⚠ Field of Study NOT checked — please make it Finance"]
         box = page.locator('[data-ja-fos="1"]')
-        pills = lambda: [t.strip() for t in box.locator('[data-automation-id="selectedItem"]').all_inner_texts()]
+        pills = lambda: pill_texts(box)
         changes = []
         for _ in range(6):                                     # remove wrong tags one at a time
             wrong = [t for t in pills() if not any(a in t.lower() or t.lower() in a for a in allowed)]
             if not wrong:
                 break
-            pill = box.locator('[data-automation-id="selectedItem"]').filter(has_text=wrong[0]).first
+            pill = box.locator(PILL_SEL).filter(has_text=wrong[0]).or_(box.locator(f'[aria-label^="{wrong[0]},"]')).first
             charm = pill.locator('[data-automation-id="DELETE_charm"], [aria-label*="delete" i], [aria-label*="remove" i]')
             if charm.count():
                 charm.first.click(timeout=3000)
@@ -281,9 +281,10 @@ def fill_skills(page, profile: dict) -> list[str]:
         return []
     inp = box_input.first
 
+    box = inp.locator("xpath=ancestor::*[starts-with(@data-automation-id,'formField')][1]")
+
     def pills():
-        return [t.strip() for t in inp.evaluate("""e => { const b = e.closest('[data-automation-id^="formField"]') || e.parentElement;
-            return [...b.querySelectorAll('[data-automation-id="selectedItem"]')].map(x => x.innerText); }""")]
+        return pill_texts(box) if box.count() else []
 
     added, missing = [], []
     for entry in wanted:

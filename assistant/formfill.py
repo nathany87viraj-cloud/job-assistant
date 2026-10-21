@@ -68,6 +68,7 @@ SCAN_JS = r"""
     const type = (el.getAttribute('type') || '').toLowerCase();
     if (el.tagName === 'INPUT' && ['hidden', 'submit', 'button', 'image', 'reset', 'password'].includes(type)) continue;
     if (el.tagName === 'BUTTON' && el.getAttribute('aria-haspopup') !== 'listbox') continue;
+    if (el.closest('ul[aria-label="items selected"]')) continue;
     if (el.tagName === 'INPUT' && type !== 'file' && el.parentElement &&
         el.parentElement.querySelector(':scope > button[aria-haspopup=listbox]')) continue;   // Workday's hidden twin of a dropdown
     if (el.tagName === 'INPUT' && el.getAttribute('role') === 'combobox' && el.closest('[data-ja-id]')) continue;
@@ -191,6 +192,25 @@ def safe_click(locator, what: str = "") -> bool:
 
 
 # ------------------------------------------------------------------ filling
+# Workday shows chosen items ("tags") in two styles: older [data-automation-id=selectedItem] boxes, and newer
+# role=option items reading "X, press delete to clear value." inside an "items selected" list.
+PILL_SEL = ('[data-automation-id="selectedItem"], ul[aria-label="items selected"] [role="option"], '
+            '[role="option"][aria-label*="press delete"]')
+# Search results / dropdown choices — never an already-chosen tag
+OPTION_SEL = ('[role=option]:visible:not([aria-label*="press delete"]):not([data-automation-id="selectedItem"])'
+              ':not(ul[aria-label="items selected"] [role="option"])')
+
+
+def pill_texts(container_loc) -> list[str]:
+    """Text of the chosen tags inside a field (works for both tag styles)."""
+    try:
+        return [t.strip() for t in container_loc.evaluate("""(b, sel) => [...b.querySelectorAll(sel)].map(p =>
+            ((p.getAttribute('aria-label') || '').split(', press delete')[0] || p.innerText || '').trim()).filter(Boolean)""",
+            PILL_SEL)]
+    except Exception:
+        return []
+
+
 def _all_words_in(answer: str, text: str) -> bool:
     """Strict: every meaningful word of the answer appears in the text (no 'close enough' guessing).
     'Asian' fits 'Asian (United States of America)'; 'No, I do not have a disability…' does NOT fit 'Yes, I have…'."""
@@ -229,10 +249,10 @@ def set_checked(page, loc, want: bool = True) -> bool:
 def wait_for_options(page, seconds: float = 3.0) -> int:
     """Dropdown lists open at different speeds on different sites — wait until options appear."""
     for _ in range(int(seconds / 0.25)):
-        n = page.locator("[role=option]:visible").count()
+        n = page.locator(OPTION_SEL).count()
         if n:
             page.wait_for_timeout(250)                # let the rest of the list render
-            return page.locator("[role=option]:visible").count()
+            return page.locator(OPTION_SEL).count()
         page.wait_for_timeout(250)
     return 0
 
@@ -248,7 +268,8 @@ def _is_workday_prompt(loc) -> bool:
 def _has_pill(loc) -> bool:
     try:
         return bool(loc.evaluate("""e => { let p = e; for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
-            if (p.querySelector('[data-automation-id="selectedItem"], [data-automation-id*="selectedItem" i]')) return true; }
+            if (p.querySelector('[data-automation-id="selectedItem"], [data-automation-id*="selectedItem" i], ' +
+                'ul[aria-label="items selected"] [role="option"], [role="option"][aria-label*="press delete"]')) return true; }
             return false; }"""))
     except Exception:
         return False
@@ -280,14 +301,15 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
                         page.keyboard.press("Enter")     # Workday search boxes only search when you press Enter
                 page.wait_for_timeout(600)
                 if _is_workday_prompt(loc) and _has_pill(loc):
-                    shown = loc.evaluate("""e => { let p = e; for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
-                        const s = [...p.querySelectorAll('[data-automation-id*="selectedItem" i]')].map(x => x.innerText).join(' | ');
-                        if (s) return s; } return ''; }""")
+                    shown = loc.evaluate("""(e, sel) => { let p = e; for (let i = 0; i < 6 && p; i++, p = p.parentElement) {
+                        const s = [...p.querySelectorAll(sel)].map(x => ((x.getAttribute('aria-label') || '').split(', press delete')[0]
+                                  || x.innerText)).join(' | ');
+                        if (s) return s; } return ''; }""", PILL_SEL)
                     if pick_option([t.strip() for t in shown.split("|")], answer):   # Enter already chose the right one
                         close()
                         return True
             wait_for_options(page, 3.0 if tag == "INPUT" else 2.5)     # async lists need a moment
-            opts = page.locator("[role=option]:visible")
+            opts = page.locator(OPTION_SEL)
             texts = [t.strip() for t in opts.all_inner_texts()][:300]
             choice = pick_option(texts, answer) if texts else None
             if choice is None and texts and _is_workday_prompt(loc):
@@ -296,7 +318,7 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
                 if parents:
                     opts.nth(texts.index(max(parents, key=len))).click(timeout=5000)
                     wait_for_options(page, 2.0)
-                    sub = page.locator("[role=option]:visible")
+                    sub = page.locator(OPTION_SEL)
                     sub_texts = [t.strip() for t in sub.all_inner_texts()][:300]
                     leaf = pick_option(sub_texts, answer) if sub_texts else None
                     if leaf:
@@ -314,7 +336,7 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
             for _ in range(2):
                 if not _is_workday_prompt(loc) or _has_pill(loc):
                     break
-                sub = page.locator("[role=option]:visible")
+                sub = page.locator(OPTION_SEL)
                 sub_texts = [t.strip() for t in sub.all_inner_texts()][:300]
                 sub_choice = pick_option(sub_texts, answer) if sub_texts else None
                 if sub_choice is None:
@@ -326,7 +348,7 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
                 ok = _has_pill(loc)                  # Workday shows a grey tag when something is really chosen
                 close()
                 return ok
-            if page.locator("[role=option]:visible").count() and tag != "INPUT":
+            if page.locator(OPTION_SEL).count() and tag != "INPUT":
                 close()                              # a sub-menu opened that we didn't handle — not chosen
                 return False
             shown = loc.evaluate("""(e, typed) => { let p = e; for (let i = 0; i < 4 && p; i++, p = p.parentElement) {
@@ -344,7 +366,8 @@ def _pick_dropdown(page, loc, answer: Answer) -> bool:
 CURRENT_VALUE_JS = r"""
 e => {
   const box = e.closest('[data-automation-id^="formField"], fieldset') || e.parentElement;
-  const pills = [...box.querySelectorAll('[data-automation-id="selectedItem"]')].map(p => p.innerText.trim()).filter(Boolean);
+  const pills = [...box.querySelectorAll('[data-automation-id="selectedItem"], ul[aria-label="items selected"] [role="option"], [role="option"][aria-label*="press delete"]')]
+      .map(p => ((p.getAttribute('aria-label') || '').split(', press delete')[0] || p.innerText).trim()).filter(Boolean);
   if (pills.length) return pills.join(' | ');
   if (e.tagName === 'BUTTON') { const t = e.innerText.trim(); return /^select/i.test(t) ? '' : t; }
   if (e.tagName === 'SELECT') { const o = e.options[e.selectedIndex]; return o && !/^\s*(select|choose|--)/i.test(o.text) ? o.text.trim() : ''; }

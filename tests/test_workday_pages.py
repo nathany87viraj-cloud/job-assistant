@@ -129,3 +129,20 @@ def test_self_identify_page(page, tmp_path, monkeypatch):
     assert not page.locator("#terms").is_checked()                               # terms always left for you
     learn_from_page(page, rep)
     assert not any(answers.EEO_VALUE_RE.search(f"{k} {v}") for k, v in load_learned().items())   # never learned
+
+
+def test_new_style_tags(page):
+    """Newer Workday tag boxes (Wells Fargo): chosen items are role=option 'X, press delete to clear value.'"""
+    from assistant.workday_experience import _fix_field_of_study, fill_skills
+    profile = paths.load_profile()
+    page.goto((FIX / "workday_new_tags.html").as_uri())
+    pan = page.locator('[data-automation-id="education-1"]')
+    notes = _fix_field_of_study(page, pan, profile["education"][0])
+    fos = page.evaluate("""() => [...document.querySelectorAll('[data-automation-id=formField-fieldOfStudy] [role=option]')].map(x => x.innerText)""")
+    assert "Finance" in fos and "Business Analytics" in fos, (fos, notes)   # BA is your real co-major — kept
+    fill_skills(page, profile)
+    sk = page.evaluate("""() => [...document.querySelectorAll('[data-automation-id=formField-skills] [role=option]')].map(x => x.innerText)""")
+    assert sk.count("Microsoft Excel") == 1                                  # not added twice
+    for want in ("Pivot Tables", "Power Query", "Microsoft Power BI", "Microsoft Access", "Financial Statement Analysis"):
+        assert want in sk, sk
+    assert "Excellent Communication" not in sk
