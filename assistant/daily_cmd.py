@@ -173,6 +173,8 @@ def short_action(a: dict) -> str:
 
 def write_note(counts: dict, actions: list[dict], today: date) -> bool:
     """The widget note — readable at a glance: one summary line, then one short line per thing to do."""
+    if not paths.load_settings().get("notes_widget", True):
+        return True                                   # paused in settings.yaml
     import html as h
     c = counts
     need = len(actions)

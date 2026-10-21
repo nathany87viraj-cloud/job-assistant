@@ -80,3 +80,6 @@ domain_keywords:
   - 'capital markets|markets\b'
   - 'consulting|advisory'
   - 'analytics'
+
+# Apple Notes 'Job To-Do' note for the desktop widget. Paused on 10/21 — set to true to turn it back on.
+notes_widget: false
