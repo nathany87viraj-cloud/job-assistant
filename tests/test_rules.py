@@ -173,7 +173,8 @@ def test_voluntary_disclosures():
     # anything you didn't provide stays yours
     p2 = copy.deepcopy(profile); p2["voluntary_disclosures"] = {}
     assert Answerer(p2, {"country": "USA"}, "Workday").answer_for("Gender") == SKIP_EEO
-    assert a.answer_for("Sexual orientation") == SKIP_EEO
+    if not vd.get("sexual_orientation"):
+        assert a.answer_for("Sexual orientation") == SKIP_EEO
 
 
 def test_experience_dates_and_matching():
@@ -466,10 +467,31 @@ def test_identity_questions_left_for_you():
     from assistant.answers import SKIP_EEO, Answer, Answerer, pick_option
     profile = yaml.safe_load(open(paths.PROFILE))
     a = Answerer(profile, {"country": "USA"}, "Workday")
-    for q in ("My Gender Identity Is", "Sexual Orientation", "The Pronoun I Prefer Is", "How do you identify?",
+    import copy
+    bare = copy.deepcopy(profile)
+    for k in ("sexual_orientation", "gender_identity"):
+        (bare.get("voluntary_disclosures") or {}).pop(k, None)
+    b = Answerer(bare, {"country": "USA"}, "Workday")
+    for q in ("My Gender Identity Is", "Sexual Orientation", "How do you identify?",
               "Which of the following best describes your sexual orientation?"):
-        assert a.answer_for(q, "dropdown") == SKIP_EEO, q
+        assert b.answer_for(q, "dropdown") == SKIP_EEO, q                  # not given → left for you
+    assert a.answer_for("The Pronoun I Prefer Is", "dropdown") == SKIP_EEO  # pronouns: always yours
     opts = ["Cisgender", "Transgender Male", "Transgender Female", "Non-binary", "I prefer not to answer"]
     assert pick_option(opts, Answer("Male", alts=("Man",))) is None                 # never "Transgender Male"
     assert pick_option(["Male", "Transgender Male", "Female"], Answer("Male")) == "Male"
     assert pick_option(["Man", "Woman", "Trans man"], Answer("Male", alts=("Man",))) == "Man"
+
+
+def test_identity_answers_when_given():
+    from assistant.answers import Answerer, pick_option
+    profile = yaml.safe_load(open(paths.PROFILE))
+    vd = profile.get("voluntary_disclosures") or {}
+    if not vd.get("gender_identity"):
+        return
+    a = Answerer(profile, {"country": "USA"}, "Workday")
+    gi = ["Cisgender", "Transgender Male", "Transgender Female", "Non-binary", "I prefer not to answer"]
+    assert pick_option(gi, a.answer_for("My Gender Identity Is", "dropdown")) == "Cisgender"
+    assert pick_option(["Man", "Woman", "Trans man", "Non-binary"], a.answer_for("Gender identity", "dropdown")) == "Man"
+    so = ["Heterosexual or straight", "Gay or lesbian", "Bisexual", "Prefer not to say"]
+    assert pick_option(so, a.answer_for("Sexual Orientation", "dropdown")) == "Heterosexual or straight"
+    assert a.answer_for("Is your gender identity the same as the sex you were assigned at birth?", "dropdown").value == "Yes"

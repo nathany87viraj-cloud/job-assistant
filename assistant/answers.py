@@ -147,9 +147,22 @@ class Answerer:
         vd = self.p.get("voluntary_disclosures") or {}
         if any("british" in o.lower() for o in options):
             return SKIP_EEO                      # UK-style categories — yours to choose
-        if re.search(r"sexual orientation|orientation|\bpronouns?\b|transgender|lgbt|gender identity|identity is|"
-                     r"cisgender|how do you identify|sexuality", l) and not re.search(r"race|ethnic", l):
+        if re.search(r"\bpronouns?\b", l):
+            return SKIP_EEO                                  # pronouns: always yours
+        if re.search(r"sexual orientation|orientation|sexuality|lgbt", l) and not re.search(r"race|ethnic", l):
+            v = vd.get("sexual_orientation")
+            return Answer(v, "your voluntary disclosures",
+                          alts=("Heterosexual or straight", "Straight", "Straight/Heterosexual", "Heterosexual/Straight")
+                          if v and re.search(r"hetero|straight", v, re.I) else ()) if v else SKIP_EEO
+        if re.search(r"same as (the )?sex (you were )?assigned|assigned at birth", l):
+            gi = vd.get("gender_identity") or ""
+            if re.search(r"\bcis", gi, re.I):
+                return Answer("Yes", "your voluntary disclosures", yes_no=True)
             return SKIP_EEO
+        if re.search(r"gender identity|identity is|transgender|cisgender|how do you identify", l) and not re.search(r"race|ethnic", l):
+            v = vd.get("gender_identity")
+            return Answer(v, "your voluntary disclosures", alts=("Cisgender", "Cisgender man", "Cis man", "Man", "Male")) \
+                if v else SKIP_EEO
         if re.search(r"hispanic|latin[oa]", l) and not re.search(r"\brace\b|ethnicit", l):
             v = vd.get("hispanic_or_latino")
             return Answer(v, "your voluntary disclosures", yes_no=True,
@@ -369,7 +382,8 @@ QUALIFIERS = re.compile(r"\b(transgender|trans|non[- ]?binary|cisgender|cis|gend
 def _pick_one(options: list[str], answer: Answer) -> str | None:
     # Never choose an option that adds an identity word your own answer doesn't contain
     # ("Male" must never become "Transgender Male").
-    options = [o for o in options if not (QUALIFIERS.search(o) and not QUALIFIERS.search(answer.value))]
+    mine = {q.lower() for q in QUALIFIERS.findall(answer.value)}
+    options = [o for o in options if {q.lower() for q in QUALIFIERS.findall(o)} <= mine]
     opts = [o for o in options if o and not re.match(r"^\s*(select|choose|--|please select)", o, re.I)]
     if not opts:
         return None
@@ -392,6 +406,8 @@ def _pick_one(options: list[str], answer: Answer) -> str | None:
     contains_all = [o for o in opts if words and all(re.search(rf"\b{re.escape(w)}", o.lower()) for w in words)]
     if contains_all:
         return min(contains_all, key=len)       # the most specific/shortest full match
+    if "voluntary disclosures" in (answer.why or ""):
+        return None                                        # demographic answers: exact / all-words only, no guessing
     best, score = None, 0.0
     polarity = lambda t: "yes" if re.match(r"^\s*(yes|i have|i am a\b|i identify as one)", t, re.I) else \
                          "no" if re.match(r"^\s*(no\b|i do not|i don't|i am not)", t, re.I) else None
