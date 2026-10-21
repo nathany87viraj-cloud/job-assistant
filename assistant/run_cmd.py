@@ -85,6 +85,13 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
     done_programs = {program_key(str(r["Company"]), str(r["Role"])) for r in tracker.job_rows()
                      if str(r["Status"]) in ("Submitted", "Prepared", "Interview", "Offer", "Skipped", "Rejected")}
     one_app = {c.lower() for c in settings.get("one_application_per_season") or []}
+    cap = int(settings.get("max_applications_per_company") or 0)
+    per_company = {}
+    for r in tracker.job_rows():
+        if str(r["Status"]) in ("Submitted", "Interview", "Offer", "Rejected", "Prepared"):
+            per_company[str(r["Company"]).lower()] = per_company.get(str(r["Company"]).lower(), 0) + 1
+    def over_cap(company: str) -> bool:
+        return bool(cap) and per_company.get(company.lower(), 0) >= cap
     used_up = {str(r["Company"]).lower() for r in tracker.job_rows()
                if str(r["Status"]) == "Submitted" and str(r["Company"]).lower() in one_app}
 
@@ -164,6 +171,13 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
             j.score_note_same = True
         else:
             drafted_keys.add(k)
+    for j in sorted(new_jobs, key=lambda j: -j.score):
+        if j.score >= threshold and not j.blockers and not getattr(j, "score_note_same", False):
+            if over_cap(j.company):
+                j.notes += f"Not drafted: you're at the {cap}-application cap for {j.company}. "
+                j.score_note_same = True
+            else:
+                per_company[j.company.lower()] = per_company.get(j.company.lower(), 0) + 1
     eligible = sorted([j for j in new_jobs if j.score >= threshold and not j.blockers
                        and not getattr(j, "score_note_same", False)
                        and not (j.deadline and j.deadline < today)],
@@ -224,6 +238,15 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
             if k in done_programs or k in {program_key(j.company, j.title) for _, j in backlog}:
                 continue
             backlog.append((row, job))
+        # respect the per-company cap: best fits first
+        backlog.sort(key=lambda rj: -rj[1].score)
+        kept = []
+        for row, job in backlog:
+            if over_cap(job.company):
+                continue
+            per_company[job.company.lower()] = per_company.get(job.company.lower(), 0) + 1
+            kept.append((row, job))
+        backlog = kept
         backlog.sort(key=lambda rj: (rj[1].deadline or date(2100, 1, 1), -rj[1].score))
         if backlog:
             console.print(f"✍️  Drafting from the queue ({min(remaining, len(backlog))} of {len(backlog)} waiting, "

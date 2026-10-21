@@ -17,6 +17,10 @@ record_min_score: 50
 # Jobs asking 3-4 years ARE added, with a "3+ years" blocker flag.
 max_years_to_record: 4
 
+# At most this many applications per company per season (submitted + ready to apply). Best fits first.
+# Roles over the cap aren't drafted. (one_application_per_season below overrides it.)
+max_applications_per_company: 3
+
 # Companies that accept only ONE application per recruiting season. Once you've submitted to one,
 # `run` stops adding (and drafting) their other listings.
 one_application_per_season:
