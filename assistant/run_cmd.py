@@ -83,7 +83,7 @@ def run(only=None, limit=None, max_drafts=None, no_draft=False, recheck=False):
     known_ids, known_links = tracker.known()
     seen = {} if recheck else _seen_load()
     done_programs = {program_key(str(r["Company"]), str(r["Role"])) for r in tracker.job_rows()
-                     if str(r["Status"]) in ("Submitted", "Prepared", "Interview", "Offer")}
+                     if str(r["Status"]) in ("Submitted", "Prepared", "Interview", "Offer", "Skipped", "Rejected")}
     one_app = {c.lower() for c in settings.get("one_application_per_season") or []}
     used_up = {str(r["Company"]).lower() for r in tracker.job_rows()
                if str(r["Status"]) == "Submitted" and str(r["Company"]).lower() in one_app}
