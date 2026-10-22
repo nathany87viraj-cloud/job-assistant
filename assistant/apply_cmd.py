@@ -454,8 +454,8 @@ def apply(only: str | None = None):
                     else:
                         ask("After you've clicked Submit (or decided not to), press Enter.")
                     confirm = safe_input("   Did you click Submit AND see the company's confirmation message?\n"
-                                    "   Type  submitted  to mark it Submitted (anything else keeps it Prepared): ")
-                    if confirm.strip().lower() == "submitted":
+                                    "   Type  submitted  (or yes) to mark it Submitted — anything else keeps it Prepared: ")
+                    if re.fullmatch(r"\s*(submit(ted)?|yes|y)\s*\.?\s*", confirm, re.I):
                         tracker = fresh_tracker()
                         fresh = tracker.find_row(str(row["Job ID"]))
                         if fresh and tracker.set_status(fresh["_tab"], fresh["_row"], "Submitted",

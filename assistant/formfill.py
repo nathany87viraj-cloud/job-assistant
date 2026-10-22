@@ -392,6 +392,8 @@ def learn_from_page(page, report: FillReport) -> dict:
                 continue
             if EEO_RE.search(f["label"]) or CONSENT_RE.search(f["label"]):
                 continue
+            if re.search(r"hear about|how did you (hear|find|learn)", f["label"], re.I):
+                continue                                  # differs per company (a job board, a careers site…) — never reuse
             val = page.locator(f'[data-ja-id="{f["id"]}"]').evaluate(CURRENT_VALUE_JS)
             if val and EEO_VALUE_RE.search(val):
                 continue                                  # a demographic answer — only ever from your profile

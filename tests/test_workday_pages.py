@@ -85,11 +85,8 @@ def test_learns_your_menu_choice(page, tmp_path, monkeypatch):
     page.get_by_role("option", name="Referral").click()
     page.get_by_role("option").first.click()
     learned = learn_from_page(page, rep)
-    assert list(learned.values()) == ["Referral - Other"]
-    # …and next time it fills itself
-    page.goto((FIX / "workday_my_information.html").as_uri())
-    fill_page(page, a, {})
-    assert page.locator("[data-automation-id=selectedItem]").all_inner_texts() == ["Referral - Other"]
+    # "How did you hear" differs per company (Indeed once ≠ Indeed everywhere), so it is never remembered
+    assert learned == {}
 
 
 def test_names_phone_address_and_uploads(page, tmp_path):
