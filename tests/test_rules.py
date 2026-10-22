@@ -436,6 +436,22 @@ def test_done_clears_matching_action_note():
     assert cells == {("USA", 5): "Done 10/22: finish application survey | Draft ready"}   # Citi's other ACTION kept
 
 
+def test_not_an_offer_footer():
+    from assistant.inbox_cmd import classify
+    footer = "\n\nNote: This email is not an offer of employment.\n\nAll qualified applicants will receive consideration."
+    assert classify("Thank you for your interest in Wells Fargo. We have received your application." + footer) == "Received"
+    assert classify("Unfortunately, we are not sponsoring work visas for this position at this time." + footer) == "Rejected"
+    assert classify("We are pleased to extend you an offer of employment as an Analyst.") == "Offer"
+
+
+def test_feedback_volume_line_is_not_rejection():
+    from assistant.inbox_cmd import classify
+    ss = ("We will be in touch with regards to next steps. Unfortunately, due to the high volume of applications we "
+          "receive we are unable to provide feedback to everyone who applies, and we appreciate your patience. "
+          "Thank you for applying to State Street.")
+    assert classify(ss) == "Received"
+
+
 def test_inbox_real_wordings():
     from assistant.inbox_cmd import classify
     citi_ack = ("Thank you for taking the time to apply for the role of Global Wealth. Once we review your application, "

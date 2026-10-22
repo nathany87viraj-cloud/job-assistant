@@ -127,7 +127,18 @@ FEEDBACK = re.compile(r"how was your (recent )?experience|candidate (experience|
                       r"how likely are you to recommend|rate your (application )?experience|survey distribution", re.I)
 
 
+# Legal footers like "This email is not an offer of employment" must never count as an offer.
+NOT_AN_OFFER = re.compile(r"(is|does) not (an?|constitute an?|represent an?) (offer|contract)[^.\n]*|"
+                          r"nothing in this (email|message)[^.\n]*offer[^.\n]*", re.I)
+
+
+# "Unfortunately, due to the high volume… we are unable to provide feedback" is in many receipts — not a rejection.
+NOT_A_NO = re.compile(r"unfortunately,?[^.\n]{0,80}?(we are|we're|we) (unable|not able|cannot|can't) to "
+                      r"(provide|give|offer|respond|reply)[^.\n]*(feedback|individual|personal|everyone|each)[^.\n]*", re.I)
+
+
 def classify(text: str) -> str | None:
+    text = NOT_A_NO.sub(" ", NOT_AN_OFFER.sub(" ", text))
     if FEEDBACK.search(text):
         return "Received"                     # optional feedback survey — information only, nothing to do
     for kind, rx in KINDS:
@@ -227,6 +238,21 @@ def scan(days: int | None = None):
             return sum(1 for w in words if w in text.lower())
         cands = sorted(cands, key=overlap, reverse=True)
         best = cands[0] if (len(cands) == 1 or overlap(cands[0]) > overlap(cands[1])) else None
+        # A job number in the email (e.g. R-561201) decides it: it must be the one in the job's link.
+        reqs = {x.upper() for x in re.findall(r"\b(?:R|JR|REQ)[-_]?\d{5,7}\b", text, re.I)}
+        if reqs:
+            def has_req(r):
+                link = re.sub(r"[-_]", "", str(r.get("Job Link") or "").upper())
+                return any(re.sub(r"[-_]", "", q) in link for q in reqs)
+            same = [r for r in cands if has_req(r)]
+            if same:
+                best = same[0] if len(same) == 1 else None
+            elif best is not None:
+                # No link carries that number: keep the guess only if most of the role's words are in the email.
+                words = {w for w in re.findall(r"[a-z]{4,}", str(best["Role"]).lower())} - \
+                        {"analyst", "program", "programme", "full", "time"}
+                if not words or overlap(best) / len(words) < 0.6:
+                    best = None
         clean = re.sub(r"(You don.t often get email from.*?important|This message was sent from a non-IU address.*?sources\.)",
                        "", body, flags=re.S)
         snippet = re.sub(r"\s+", " ", clean).strip()[:400]
