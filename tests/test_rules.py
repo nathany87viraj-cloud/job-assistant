@@ -495,3 +495,10 @@ def test_identity_answers_when_given():
     so = ["Heterosexual or straight", "Gay or lesbian", "Bisexual", "Prefer not to say"]
     assert pick_option(so, a.answer_for("Sexual Orientation", "dropdown")) == "Heterosexual or straight"
     assert a.answer_for("Is your gender identity the same as the sex you were assigned at birth?", "dropdown").value == "Yes"
+
+
+def test_feedback_surveys_are_not_actions():
+    from assistant.inbox_cmd import classify
+    assert classify("Survey Distribution TA Candidate. How was your recent experience regarding Requisition R-094409? "
+                    "On a scale of 0-10, how likely are you to recommend J&J") == "Received"
+    assert classify("To complete the final step of your application, we invite you to submit the following survey") == "Action needed"

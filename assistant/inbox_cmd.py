@@ -123,7 +123,13 @@ def company_aliases(company: str) -> list[str]:
     return sorted(al, key=len, reverse=True)
 
 
+FEEDBACK = re.compile(r"how was your (recent )?experience|candidate (experience|satisfaction) survey|"
+                      r"how likely are you to recommend|rate your (application )?experience|survey distribution", re.I)
+
+
 def classify(text: str) -> str | None:
+    if FEEDBACK.search(text):
+        return "Received"                     # optional feedback survey — information only, nothing to do
     for kind, rx in KINDS:
         if re.search(rx, text, re.I):
             return kind
