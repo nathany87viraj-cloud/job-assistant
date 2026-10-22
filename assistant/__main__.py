@@ -57,9 +57,20 @@ def main():
             from datetime import date
             from .daily_cmd import build_todo, mark_done, note_counts, remember_email_actions, write_note
             from .tracker import Tracker
-            for d in mark_done([int(x) for x in a.numbers.split(",") if x.strip()], date.today()):
-                print("✓ done:", d)
+            from .daily_cmd import clear_action_notes
+            from .tracker import backup, wait_until_closed
+            done = mark_done([int(x) for x in a.numbers.split(",") if x.strip()], date.today())
+            for d in done:
+                print(f"✓ done: {d['what']} — {d['company']}")
+            wait_until_closed(paths.TRACKER)
             t = Tracker(paths.TRACKER)
+            if any("ACTION:" in str(r.get("Notes") or "") for r in t.job_rows()):
+                cleared = clear_action_notes(t, done, date.today())
+                if cleared:
+                    backup(paths.TRACKER, paths.BACKUPS)
+                    t.save()
+                    for c in cleared:
+                        print("  tracker note updated —", c)
             write_note(note_counts(t, build_todo(t, date.today())), remember_email_actions(date.today()), date.today())
         elif a.cmd == "inbox":
             from .inbox_cmd import apply as inbox_apply, scan

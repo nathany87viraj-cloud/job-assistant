@@ -139,16 +139,36 @@ def remember_email_actions(today: date) -> list[dict]:
     return items
 
 
-def mark_done(numbers: list[int], today: date) -> list[str]:
+def mark_done(numbers: list[int], today: date) -> list[dict]:
     items = remember_email_actions(today)
     store = json.loads(ACTIONS.read_text())
     done = []
     for v in items:
         if v["n"] in numbers:
             store[v["key"]]["done"] = today.isoformat()
-            done.append(f"{v['what']} — {v['company']}")
+            done.append(v)
     ACTIONS.write_text(json.dumps(store, indent=1))
     return done
+
+
+def clear_action_notes(tracker: Tracker, done_items: list[dict], today: date) -> list[str]:
+    """When an email to-do is done, swap the matching 'ACTION: …' in the tracker's Notes for 'Done MM/DD: …'."""
+    from .inbox_cmd import company_aliases
+    changed = []
+    for item in done_items:
+        label = short_action(item).lower()
+        who = item["company"].lower()
+        for r in tracker.job_rows():
+            note = str(r.get("Notes") or "")
+            if "ACTION:" not in note or not any(a in who or who in a for a in company_aliases(str(r["Company"]))):
+                continue
+            new = re.sub(r"ACTION:\s*([^|]*?)\s*(\(ASAP\)|by \S+)?\s*(?=\||$)",
+                         lambda m: f"Done {today:%m/%d}: {m.group(1).strip()} " if label in m.group(1).lower() else m.group(0),
+                         note)
+            if new != note:
+                tracker.wb[r["_tab"]].cell(r["_row"], tracker.cols[r["_tab"]]["Notes"], new)
+                changed.append(f"{r['Company']}: {new[:70]}")
+    return changed
 
 
 def display_name(company: str) -> str:

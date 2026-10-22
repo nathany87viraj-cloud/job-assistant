@@ -416,8 +416,24 @@ def test_email_actions_kept_until_due(tmp_path, monkeypatch):
     assert len(daily_cmd.remember_email_actions(date(2026, 10, 23))) == 2   # …still remembered
     later = daily_cmd.remember_email_actions(date(2026, 10, 27))
     assert len(later) == 2 and later[0]["overdue"]                          # never dropped — shown as OVERDUE
-    assert daily_cmd.mark_done([1], date(2026, 10, 27))[0].startswith("Online screening / assessment")
+    assert daily_cmd.mark_done([1], date(2026, 10, 27))[0]["what"].startswith("Online screening / assessment")
     assert [a["company"] for a in daily_cmd.remember_email_actions(date(2026, 10, 27))] == ["NERA"]
+
+
+def test_done_clears_matching_action_note():
+    from datetime import date
+    from types import SimpleNamespace
+    from assistant import daily_cmd
+    cells = {}
+    rows = [{"Company": "Marsh McLennan (Oliver Wyman / Mercer)", "_tab": "USA", "_row": 5,
+             "Notes": "ACTION: finish application survey (ASAP) | Draft ready"},
+            {"Company": "Citi", "_tab": "UK", "_row": 7, "Notes": "ACTION: online assessment due 10/30 | x"}]
+    fake = SimpleNamespace(job_rows=lambda: rows, cols={"USA": {"Notes": 20}, "UK": {"Notes": 20}},
+                           wb={t: SimpleNamespace(cell=lambda r, c, v, t=t: cells.__setitem__((t, r), v)) for t in ("USA", "UK")})
+    items = [{"company": "Oliver Wyman", "what": "Action needed: application", "subject": "complete the survey"},
+             {"company": "Citi", "what": "Action needed: finish Plum", "subject": "Plum"}]
+    daily_cmd.clear_action_notes(fake, items, date(2026, 10, 22))
+    assert cells == {("USA", 5): "Done 10/22: finish application survey | Draft ready"}   # Citi's other ACTION kept
 
 
 def test_inbox_real_wordings():
