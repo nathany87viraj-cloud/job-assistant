@@ -324,6 +324,37 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
 
 
 # ------------------------------------------------------------------ main loop
+def show_queue(rows: list[dict], accounts: dict):
+    """The list shown every time apply starts: what's coming up, in order, and whether you have the account."""
+    from rich.table import Table
+    t = Table(show_lines=False, header_style="bold", pad_edge=False, box=None)
+    t.add_column("#", justify="right")
+    t.add_column("Company", no_wrap=True, max_width=16)
+    t.add_column("Role", no_wrap=True, max_width=34)
+    t.add_column("Ctry", no_wrap=True)
+    t.add_column("Fit", no_wrap=True)
+    t.add_column("Account", no_wrap=True)
+    need = {}
+    for i, r in enumerate(rows, 1):
+        key = str(r.get("Account Key") or "").strip()
+        if not key:
+            acct = "[dim]none needed[/]"
+        elif accounts.get(key):
+            acct = "[green]✓ have it[/]"
+        else:
+            acct = "[bold red]✗ create[/]"
+            need.setdefault(key, str(r["Company"]))
+        t.add_row(str(i), re.sub(r"\s*\(.*", "", str(r["Company"])), str(r["Role"]),
+                  {"Singapore": "SG", "India": "IN", "Dubai": "UAE"}.get(r["_tab"], r["_tab"]),
+                  str(r.get("Fit Score") or ""), acct)
+    console.print(t)
+    if need:
+        console.print("[bold]Accounts to create[/] (use vnathany@iu.edu; I'll pause at those sign-in pages):")
+        for key, company in need.items():
+            console.print(f"  • {company} — {key}")
+    console.print()
+
+
 def apply(only: str | None = None):
     from playwright.sync_api import sync_playwright
 
@@ -352,6 +383,7 @@ def apply(only: str | None = None):
         return
 
     console.rule(f"[bold]Apply — {len(rows)} prepared job(s), earliest deadline first")
+    show_queue(rows, accounts)
     console.print("I fill each form and stop before the final Submit. You review and click Submit yourself.\n"
                   "[bold]Keep this terminal visible — whenever Chrome seems to be waiting, look here: "
                   "I'll be asking you something.[/]")
