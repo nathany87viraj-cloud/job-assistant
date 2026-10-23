@@ -183,7 +183,7 @@ def fact_check(draft: dict, job: Job, profile: dict, extra_sources: str = "") ->
                     problems.append(f"{where} mentions {skill}, which you said you don't know.")
                 elif skill.lower() not in pl and skill.lower() not in job.description.lower():
                     problems.append(f"{where} mentions {skill}, which isn't in your profile.")
-        if re.search(r"\bjunior\b", tl):
+        if re.search(r"\bjunior\b", tl.replace(job.title.lower(), " ")):   # "Junior Analyst" in the job title is fine
             problems.append(f"{where} calls you a junior (you're a senior).")
         if "[needs your input" in tl:
             problems.append(f"{where} needs your input: " + re.findall(r"\[needs your input:?([^\]]*)\]", tl)[0].strip())
