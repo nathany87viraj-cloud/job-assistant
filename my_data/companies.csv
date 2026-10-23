@@ -81,7 +81,7 @@ McKinsey & Company,Manual,,Consulting,No,Own portal - paste job links into inbox
 Boston Consulting Group,Manual,,Consulting,No,Own portal - paste job links into inbox.txt
 Bain & Company,Manual,,Consulting,No,Own portal - paste job links into inbox.txt
 Alvarez & Marsal,Manual,,Advisory,No,Paste job links into inbox.txt
-FTI Consulting,Manual,,Advisory,No,Paste job links into inbox.txt
+FTI Consulting,Workday,https://fticonsulting.wd108.myworkdayjobs.com/FTIConsultingCareers,Advisory,Yes,Workday board found 10/23 (graduate schemes)
 Trafigura,Manual,,Commodities,No,Paste job links into inbox.txt
 Vitol,Manual,,Commodities,No,Paste job links into inbox.txt
 Glencore,Manual,,Commodities,No,Paste job links into inbox.txt
@@ -92,3 +92,21 @@ Emirates NBD,Manual,,Banking (UAE),No,Paste job links into inbox.txt
 ADNOC,Manual,,Energy (UAE),No,Paste job links into inbox.txt
 Mubadala,Manual,,Investment (UAE),No,Paste job links into inbox.txt
 Temasek,Manual,,Investment (Singapore),No,Paste job links into inbox.txt
+Lloyds Banking Group,Workday,https://lbg.wd3.myworkdayjobs.com/Graduate_careers,Banking,Yes,Added 10/23 for graduate / rotational programs
+OCBC,Workday,https://ocbc.wd102.myworkdayjobs.com/External,Banking,Yes,Added 10/23 for graduate / rotational programs
+TD Securities,Workday,https://td.wd3.myworkdayjobs.com/TD_Bank_Careers,Banking,Yes,Added 10/23 for graduate / rotational programs
+Financial Conduct Authority,Workday,https://fca.wd3.myworkdayjobs.com/FCA_earlycareers,Regulator,Yes,Added 10/23 for graduate / rotational programs
+AIG,Workday,https://aig.wd1.myworkdayjobs.com/early_careers,Insurance,Yes,Added 10/23 for graduate / rotational programs
+MUFG,Workday,https://mufgub.wd3.myworkdayjobs.com/MUFG-Careers,Banking,Yes,Added 10/23 for graduate / rotational programs
+Prudential plc,Workday,https://prudential.wd3.myworkdayjobs.com/Prudential,Insurance,Yes,Added 10/23 for graduate / rotational programs
+Mondelez,Workday,https://mdlz.wd3.myworkdayjobs.com/External,Consumer Goods,Yes,Added 10/23 for graduate / rotational programs
+Nasdaq,Workday,https://nasdaq.wd1.myworkdayjobs.com/Global_External_Site,Exchanges,Yes,Added 10/23 for graduate / rotational programs
+JLL,Workday,https://jll.wd1.myworkdayjobs.com/jllcareers,Real Estate,Yes,Added 10/23 for graduate / rotational programs
+Unilever,Workday,https://unilever.wd3.myworkdayjobs.com/Unilever_Early_Careers,Consumer Goods,Yes,Added 10/23 for graduate / rotational programs
+LSEG,Workday,https://lseg.wd3.myworkdayjobs.com/Careers,Exchanges / Data,Yes,Added 10/23 for graduate / rotational programs
+Tower Research Capital,Greenhouse,towerresearchcapital,Trading,Yes,Added 10/23 for graduate / rotational programs
+Squarepoint Capital,Greenhouse,squarepointcapital,Hedge Fund,Yes,Added 10/23 for graduate / rotational programs
+DRW,Greenhouse,drweng,Trading / Commodities,Yes,Added 10/23 for graduate / rotational programs
+Razorpay,Greenhouse,razorpaysoftwareprivatelimited,Fintech,Yes,Added 10/23 for graduate / rotational programs
+Paytm,Lever,paytm,Fintech,Yes,Added 10/23 for graduate / rotational programs
+ServiceNow,SmartRecruiters,ServiceNow,Technology,Yes,Added 10/23 for graduate / rotational programs
