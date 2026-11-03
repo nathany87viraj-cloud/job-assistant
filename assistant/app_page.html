@@ -163,8 +163,14 @@ async function poll() {
       showPending(s.pending);
       if (s.frame && s.frame !== frameId) {
         frameId = s.frame;
-        const img = $("frame"); img.hidden = false; $("ph").hidden = true;
-        img.src = "/api/frame?t=" + encodeURIComponent(TOKEN) + "&i=" + frameId;
+        const img = $("frame");
+        if (s.has_frame) {
+          img.hidden = false; $("ph").hidden = true;
+          img.src = "/api/frame?t=" + encodeURIComponent(TOKEN) + "&i=" + frameId;
+        } else {
+          img.hidden = true; $("ph").hidden = false;
+          $("ph").innerHTML = "Chrome is closed — this session has ended.<br><br>Press <b>Start applying</b> to begin another.";
+        }
       }
     } else if (r.status === 403) { $("status").textContent = "Open the link that ./jobs app printed."; }
   } catch (e) { $("status").textContent = "Lost connection — is ./jobs app still running?"; }

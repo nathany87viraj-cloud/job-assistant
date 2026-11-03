@@ -42,6 +42,9 @@ def serve(open_browser: bool = True):
         finally:
             bridge.running = False
             bridge.ctx = None
+            with bridge.lock:                      # Chrome is closed — don't leave its last picture on screen
+                bridge.frame = None
+                bridge.frame_id += 1
             bridge.post("system", "Session ended. Press Start to apply again.")
 
     class H(BaseHTTPRequestHandler):
@@ -78,7 +81,8 @@ def serve(open_browser: bool = True):
             if u.path == "/api/state":
                 n = int((q.get("since") or ["0"])[0])
                 return self._json({"events": bridge.since(n), "pending": bridge.pending, "running": bridge.running,
-                                   "frame": bridge.frame_id, "size": bridge.frame_size})
+                                   "frame": bridge.frame_id, "has_frame": bridge.frame is not None,
+                                   "size": bridge.frame_size})
             if u.path == "/api/frame":
                 if not bridge.frame:
                     return self._send(204, b"", "image/jpeg")
