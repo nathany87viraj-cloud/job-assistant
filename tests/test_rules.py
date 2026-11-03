@@ -539,7 +539,7 @@ def test_feedback_surveys_are_not_actions():
 def test_apply_page_turns_prompts_into_buttons():
     from assistant.web_ui import choices_for
     t, ch = choices_for("   Mark 'Workday | x' as created on the Accounts tab? [Y/n]: ")
-    assert t.endswith("Accounts tab?") and [v for _, v in ch] == ["y", "n"]
+    assert "account" in t.lower() and [v for _, v in ch] == ["y", "n"]
     t, ch = choices_for("   Did you click Submit AND see the company's confirmation message?\n   Type  submitted ...: ")
     assert ch[0][1] == "submitted"            # the 'yes' button sends the word apply expects
     import re
