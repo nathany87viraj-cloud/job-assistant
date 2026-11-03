@@ -130,6 +130,20 @@ def check_blockers(page, company: str, tracker: Tracker, account_key: str, captc
                 mark_account_created(tracker, account_key)
 
 
+CLOSED_RE = re.compile(r"page you are looking for (doesn.t|does not) exist|no longer (available|accepting|open)|"
+                       r"job (is )?(no longer|not) (available|found)|position has been (filled|closed)|"
+                       r"this job (has )?(expired|closed)|posting (has )?(expired|closed)|page not found|"
+                       r"we couldn.t find (that|this) (job|page)|job you('re| are) looking for", re.I)
+
+
+def posting_closed(page) -> bool:
+    try:
+        page.wait_for_timeout(1500)
+        return bool(CLOSED_RE.search(page.inner_text("body", timeout=5000)[:6000]))
+    except Exception:
+        return False
+
+
 def fresh_tracker() -> Tracker:
     """Re-read the tracker from disk right before any change, so edits you made in Excel
     while `apply` was running are never overwritten by an older copy."""
@@ -472,6 +486,17 @@ def apply(only: str | None = None):
                         decline_cookies(page)
                     except Exception:
                         pass
+                    if posting_closed(page):
+                        console.print("[yellow]This posting looks closed — the page says it no longer exists.[/]")
+                        if safe_input("   Take it off your list? [Y/n]: ", "y").strip().lower() in ("", "y", "yes"):
+                            t2 = fresh_tracker()
+                            fr = t2.find_row(str(row["Job ID"]))
+                            if fr and t2.set_status(fr["_tab"], fr["_row"], "Skipped", only_if=("Prepared",)):
+                                t2.wb[fr["_tab"]].cell(fr["_row"], t2.cols[fr["_tab"]]["Notes"],
+                                                       f"Posting closed {today:%m/%d/%y} | " + str(fr.get("Notes") or ""))
+                                t2.save()
+                                console.print("   Removed from your list.")
+                            raise SkipJob()
                     ask("Chrome is showing this job's posting. Ready to start the application?")
                     url = job.get("apply_url") or job.get("url")
                     page.goto(url, wait_until="domcontentloaded", timeout=60000)

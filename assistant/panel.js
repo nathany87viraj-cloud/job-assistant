@@ -63,6 +63,7 @@
     const add = (ev) => {
       const b = $("body"), near = b.scrollHeight - b.scrollTop - b.clientHeight < 60;
       const last = b.lastElementChild;
+      if (ev.kind === "warn" && ev.text.startsWith("•") && last && last.dataset.kind === "warn") { last.textContent += "\n" + ev.text; if (near) b.scrollTop = b.scrollHeight; return; }
       if (ev.kind === "bot" && last && last.dataset.kind === "bot") { last.textContent += "\n" + ev.text; if (near) b.scrollTop = b.scrollHeight; return; }
       const el = document.createElement("div");
       el.className = "m " + ev.kind; el.dataset.kind = ev.kind;

@@ -98,6 +98,7 @@ function addMsg(ev) {
       (need.length ? `<div class="hint" style="margin-top:6px">Accounts to create (vnathany@iu.edu): ${esc(need.join(", "))}</div>` : "");
   } else {
     const last = box.lastElementChild;
+    if (ev.kind === "warn" && ev.text.startsWith("•") && last && last.classList.contains("warn")) { last.textContent += "\n" + ev.text; return; }
     if (ev.kind === "bot" && last && last.classList.contains("bot") && !last.dataset.ask) {
       last.textContent += "\n" + ev.text; if (nearBottom) box.scrollTop = box.scrollHeight; return;
     }
