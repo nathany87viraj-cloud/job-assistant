@@ -420,9 +420,10 @@ def apply(only: str | None = None):
 
     console.rule(f"[bold]Apply — {len(rows)} prepared job(s), earliest deadline first")
     show_queue(rows, accounts)
-    console.print("I fill each form and stop before the final Submit. You review and click Submit yourself.\n"
-                  "[bold]Keep this terminal visible — whenever Chrome seems to be waiting, look here: "
-                  "I'll be asking you something.[/]")
+    console.print("I fill each form and stop before the final Submit. You review and click Submit yourself.\n" +
+                  ("Work in the Chrome window on the left; I'll ask you things here." if UI is not None else
+                   "[bold]Keep this terminal visible — whenever Chrome seems to be waiting, look here: "
+                   "I'll be asking you something.[/]"))
     paths.BROWSER_PROFILE.mkdir(exist_ok=True)
     submitted = 0
     with sync_playwright() as pw:
