@@ -21,6 +21,7 @@ def main():
     r.add_argument("--recheck", action="store_true", help="re-look at jobs previously skipped")
 
     sub.add_parser("status", help="show pipeline and deadlines in the next 7 days")
+    sub.add_parser("dashboard", help="update your private web dashboard on Vercel")
     sub.add_parser("daily", help="once-a-day routine: run + inbox + To Do tab + Notes widget")
     sub.add_parser("todo", help="rebuild just the To Do tab and the Notes widget (quick)")
     dn = sub.add_parser("done", help="mark email to-do item(s) as done, e.g. ./jobs done 1,3")
@@ -79,6 +80,9 @@ def main():
                 inbox_apply([int(x) for x in a.apply.split(",") if x.strip()], picks)
             else:
                 scan(a.days)
+        elif a.cmd == "dashboard":
+            from .dashboard_cmd import deploy
+            deploy()
         elif a.cmd == "apply":
             from .apply_cmd import apply
             apply(only=a.only)

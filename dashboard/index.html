@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Job Search Dashboard</title>
+<style>
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --ink: #14181f; --muted: #5d6673; --line: #e3e6eb;
+  --accent: #1f3864; --accent-soft: #e8edf6; --good: #1d7a46; --good-soft: #e3f3ea;
+  --warn: #9a5b00; --warn-soft: #fbf0dc; --bad: #b42318; --bad-soft: #fde8e6; --chip: #eef0f3;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --card: #171b21; --ink: #e8ebef; --muted: #9aa3ae; --line: #262c34;
+    --accent: #8fb0ea; --accent-soft: #1c2840; --good: #5cc98b; --good-soft: #15281e;
+    --warn: #e6b45c; --warn-soft: #2d2413; --bad: #f08a80; --bad-soft: #301917; --chip: #222831;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --card: #171b21; --ink: #e8ebef; --muted: #9aa3ae; --line: #262c34;
+  --accent: #8fb0ea; --accent-soft: #1c2840; --good: #5cc98b; --good-soft: #15281e;
+  --warn: #e6b45c; --warn-soft: #2d2413; --bad: #f08a80; --bad-soft: #301917; --chip: #222831;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 20px 16px 60px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--muted); font-size: 13px; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0; }
+nav button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px;
+  padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+nav button.on { background: var(--accent); border-color: var(--accent); color: var(--card); }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.kpi b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
+.kpi span { color: var(--muted); font-size: 13px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; }
+.card h2 { font-size: 16px; margin: 0 0 10px; }
+.empty { color: var(--muted); font-style: italic; }
+.tablewrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase;
+  letter-spacing: .04em; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: none; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; }
+a { color: var(--accent); }
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--chip); white-space: nowrap; }
+.chip.good { background: var(--good-soft); color: var(--good); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.bad { background: var(--bad-soft); color: var(--bad); }
+.chip.acc { background: var(--accent-soft); color: var(--accent); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+input, select { font: inherit; font-size: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card); color: var(--ink); }
+input[type=search] { flex: 1 1 220px; }
+.bars { display: grid; gap: 6px; }
+.bar { display: grid; grid-template-columns: 110px 1fr 40px; align-items: center; gap: 8px; font-size: 13px; }
+.bar i { display: block; height: 12px; border-radius: 6px; background: var(--accent); }
+.bar .track { background: var(--chip); border-radius: 6px; }
+.role { color: var(--muted); font-size: 13px; }
+.hidden { display: none; }
+@media (max-width: 640px) { .hide-sm { display: none; } td, th { padding: 6px 4px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Job search</h1>
+    <div class="sub" id="updated">Loading…</div>
+  </header>
+  <nav id="tabs">
+    <button data-tab="today" class="on">Today</button>
+    <button data-tab="apply">Apply list</button>
+    <button data-tab="pipeline">Pipeline</button>
+    <button data-tab="all">All applications</button>
+    <button data-tab="found">More to apply for</button>
+    <button data-tab="accounts">Accounts</button>
+  </nav>
+
+  <section id="today">
+    <div class="kpis" id="kpis"></div>
+    <div class="card"><h2>📧 Emails that need you</h2><div id="todos"></div></div>
+    <div class="card"><h2>⏰ Deadlines in the next 7 days</h2><div id="due"></div></div>
+    <div class="card"><h2>✅ Action items</h2><div id="actions"></div></div>
+  </section>
+
+  <section id="apply" class="hidden">
+    <div class="card"><h2>Ready to apply — in the order <code>./jobs apply</code> takes them</h2><div id="queue"></div></div>
+    <div class="card"><h2>⏳ On hold</h2><div id="held"></div></div>
+  </section>
+
+  <section id="pipeline" class="hidden">
+    <div class="card"><h2>By status</h2><div id="statusbars" class="bars"></div></div>
+    <div class="card"><h2>By country</h2><div id="country"></div></div>
+    <div class="card"><h2>Submitted per week</h2><div id="weekly" class="bars"></div></div>
+  </section>
+
+  <section id="all" class="hidden">
+    <div class="card">
+      <div class="filters">
+        <input type="search" id="q" placeholder="Search company or role">
+        <select id="fs"><option value="">All statuses</option></select>
+        <select id="fc"><option value="">All countries</option></select>
+      </div>
+      <div id="alltable"></div>
+    </div>
+  </section>
+
+  <section id="found" class="hidden">
+    <div class="card"><h2 id="foundtitle">Good matches without a cover letter yet</h2>
+      <div class="filters"><input type="search" id="q2" placeholder="Search"><select id="fc2"><option value="">All countries</option></select></div>
+      <div id="foundtable"></div></div>
+  </section>
+
+  <section id="accounts" class="hidden">
+    <div class="card"><h2>Portal accounts</h2><div id="acct"></div></div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString(undefined, {month: "short", day: "numeric"}) : "—";
+const daysTo = (iso, today) => iso ? Math.round((new Date(iso) - new Date(today)) / 864e5) : null;
+const STATUS_CHIP = {Submitted: "acc", Prepared: "warn", Interview: "good", Offer: "good", Rejected: "bad", Skipped: ""};
+const chip = (s, cls) => `<span class="chip ${cls ?? STATUS_CHIP[s] ?? ""}">${esc(s)}</span>`;
+const acctChip = (a) => a === "have" ? chip("✓ have it", "good") : a === "create" ? chip("✗ create", "bad") : chip("none needed", "");
+const link = (j) => j.link ? `<a href="${esc(j.link)}" target="_blank" rel="noopener noreferrer">${esc(j.company)}</a>` : esc(j.company);
+function table(head, rows) {
+  if (!rows.length) return '<p class="empty">Nothing here.</p>';
+  return `<div class="tablewrap"><table><thead><tr>${head.map(h => `<th class="${h[1] || ""}">${h[0]}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td class="${head[i][1] || ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+fetch("data.json", {cache: "no-store"}).then(r => r.json()).then((D) => {
+  const T = D.today;
+  $("updated").textContent = "Updated " + new Date(D.generated).toLocaleString(undefined, {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  const c = D.counts;
+  const jobs = D.jobs;
+  const ready = jobs.filter(j => j.status === "Prepared" && !j.on_hold)
+    .sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999") || (b.fit || 0) - (a.fit || 0));
+  $("kpis").innerHTML = [
+    ["Submitted", (c.Submitted || 0) + (c.Interview || 0) + (c.Offer || 0) + (c.Rejected || 0)],
+    ["Interviews", c.Interview || 0], ["Offers", c.Offer || 0], ["Ready to apply", ready.length],
+    ["Emails to handle", D.todos.length], ["Rejected", c.Rejected || 0],
+  ].map(([k, v]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");
+
+  $("todos").innerHTML = table([["Company"], ["What"], ["Due"]], D.todos.map(t => [
+    esc(t.company), esc(t.what), t.overdue ? chip("OVERDUE " + fmt(t.due), "bad") : t.due ? chip(fmt(t.due), "warn") : chip("ASAP", "warn")]));
+
+  const soon = jobs.concat(D.found).filter(j => j.deadline && ["Prepared", "Found"].includes(j.status) && !j.on_hold)
+    .map(j => ({...j, d: daysTo(j.deadline, T)})).filter(j => j.d >= 0 && j.d <= 7).sort((a, b) => a.d - b.d);
+  $("due").innerHTML = table([["Deadline"], ["Company"], ["Role", "hide-sm"], ["Status"]], soon.map(j => [
+    chip(fmt(j.deadline) + (j.d <= 3 ? ` · ${j.d}d` : ""), j.d <= 3 ? "bad" : "warn"), link(j), `<span class="role">${esc(j.role)}</span>`,
+    j.status === "Prepared" ? chip("ready", "good") : chip("no letter yet", "")]));
+
+  const acts = jobs.filter(j => /ACTION:/.test(j.notes) && !["Rejected", "Skipped"].includes(j.status));
+  $("actions").innerHTML = table([["Company"], ["What to do"]], acts.map(j => [link(j), esc((j.notes.match(/ACTION:[^|]*/) || [""])[0])]));
+
+  $("queue").innerHTML = table([["#", "num"], ["Company"], ["Role"], ["Country", "hide-sm"], ["Fit", "num hide-sm"], ["Deadline"], ["Account"]],
+    ready.map((j, i) => [i + 1, link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.country), j.fit ?? "", fmt(j.deadline), acctChip(j.account)]));
+  const toMake = [...new Set(ready.filter(j => j.account === "create").map(j => j.company))];
+  if (toMake.length) $("queue").insertAdjacentHTML("beforeend", `<p class="sub">Accounts to create (vnathany@iu.edu): ${esc(toMake.join(", "))}</p>`);
+  $("held").innerHTML = table([["Company"], ["Role"], ["Note", "hide-sm"]],
+    jobs.filter(j => j.on_hold && ["Prepared", "Found"].includes(j.status)).map(j => [link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.notes)]));
+
+  const order = ["Submitted", "Interview", "Offer", "Rejected", "Prepared", "Skipped"];
+  const max = Math.max(1, ...order.map(s => c[s] || 0));
+  $("statusbars").innerHTML = order.map(s => `<div class="bar"><span>${s}</span><span class="track"><i style="width:${(100 * (c[s] || 0) / max).toFixed(1)}%"></i></span><span class="num">${c[s] || 0}</span></div>`).join("");
+  const countries = Object.keys(D.by_country);
+  $("country").innerHTML = table([["Country"], ...order.slice(0, 5).map(s => [s, "num"])],
+    countries.map(k => [esc(k), ...order.slice(0, 5).map(s => D.by_country[k][s] || 0)]));
+  const weeks = {};
+  jobs.filter(j => j.submitted).forEach(j => { const d = new Date(j.submitted); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const k = d.toISOString().slice(0, 10); weeks[k] = (weeks[k] || 0) + 1; });
+  const wk = Object.keys(weeks).sort(); const wmax = Math.max(1, ...Object.values(weeks));
+  $("weekly").innerHTML = wk.length ? wk.map(k => `<div class="bar"><span>Week of ${fmt(k)}</span><span class="track"><i style="width:${(100 * weeks[k] / wmax).toFixed(1)}%"></i></span><span class="num">${weeks[k]}</span></div>`).join("") : '<p class="empty">No submissions yet.</p>';
+
+  [...new Set(jobs.map(j => j.status))].sort().forEach(s => $("fs").insertAdjacentHTML("beforeend", `<option>${esc(s)}</option>`));
+  countries.forEach(k => { $("fc").insertAdjacentHTML("beforeend", `<option>${esc(k)}</option>`); $("fc2").insertAdjacentHTML("beforeend", `<option>${esc(k)}</option>`); });
+  function drawAll() {
+    const q = $("q").value.toLowerCase(), s = $("fs").value, k = $("fc").value;
+    const list = jobs.filter(j => (!q || (j.company + " " + j.role).toLowerCase().includes(q)) && (!s || j.status === s) && (!k || j.country === k))
+      .sort((a, b) => (b.submitted || b.found || "").localeCompare(a.submitted || a.found || ""));
+    $("alltable").innerHTML = table([["Company"], ["Role"], ["Country", "hide-sm"], ["Status"], ["Submitted", "hide-sm"], ["Fit", "num hide-sm"]],
+      list.map(j => [link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.country), chip(j.status), fmt(j.submitted), j.fit ?? ""]));
+  }
+  ["q", "fs", "fc"].forEach(id => $(id).addEventListener("input", drawAll)); drawAll();
+  $("foundtitle").textContent = `Good matches without a cover letter yet (${D.found_total})`;
+  function drawFound() {
+    const q = $("q2").value.toLowerCase(), k = $("fc2").value;
+    const list = D.found.filter(j => (!q || (j.company + " " + j.role).toLowerCase().includes(q)) && (!k || j.country === k));
+    $("foundtable").innerHTML = table([["Fit", "num"], ["Company"], ["Role"], ["Country", "hide-sm"], ["Deadline", "hide-sm"]],
+      list.map(j => [j.fit ?? "", link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.country), fmt(j.deadline)]));
+  }
+  ["q2", "fc2"].forEach(id => $(id).addEventListener("input", drawFound)); drawFound();
+
+  $("acct").innerHTML = table([["Portal"], ["Account"], ["Status"]],
+    D.accounts.map(a => [esc(a.portal), esc(a.key.split("|").slice(1).join("|").trim()), a.created ? chip("✓ created", "good") : chip("not yet", "")]));
+}).catch(() => { $("updated").textContent = "Couldn't load data."; });
+
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("hidden", s.id !== b.dataset.tab));
+  try { localStorage.setItem("tab", b.dataset.tab); } catch (e) {}
+});
+try { const t = localStorage.getItem("tab"); if (t) document.querySelector(`#tabs button[data-tab="${t}"]`)?.click(); } catch (e) {}
+</script>
+</body>
+</html>
