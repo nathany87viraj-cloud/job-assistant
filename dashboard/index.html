@@ -30,6 +30,10 @@ body { margin: 0; background: var(--bg); color: var(--ink);
 header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
 h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
 .sub { color: var(--muted); font-size: 13px; }
+.headr { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+a.go { background: var(--accent); color: var(--card); text-decoration: none; padding: 7px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+a.go:hover { opacity: .9; }
+a.mini { font-size: 12px; text-decoration: none; border: 1px solid var(--line); padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 nav { display: flex; gap: 6px; flex-wrap: wrap; margin: 16px 0; }
 nav button { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px;
   padding: 6px 14px; font: inherit; font-size: 14px; cursor: pointer; }
@@ -87,7 +91,11 @@ tr.gone td { opacity: .5; }
 <div class="wrap">
   <header>
     <h1>Job search</h1>
-    <div class="sub" id="updated">Loading…</div>
+    <div class="headr">
+      <a class="go" href="http://127.0.0.1:8787/?go=1" target="_blank" referrerpolicy="origin"
+         title="Opens the Apply page on your Mac and starts">▶ Start applying</a>
+      <div class="sub" id="updated">Loading…</div>
+    </div>
   </header>
   <nav id="tabs">
     <button data-tab="today" class="on">Today</button>
@@ -212,8 +220,10 @@ function render() {
     j.status === "Prepared" ? chip("ready", "good") : chip("no letter yet", "")]));
 
   // ---- apply list with buttons
-  $("queue").innerHTML = table([["#", "num"], ["Company"], ["Role"], ["Country", "hide-sm"], ["Deadline", "hide-sm"], ["Account"]],
-    ready.map((j, i) => [i + 1, link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.country), fmt(j.deadline), acctChip(j.account)]));
+  const goLink = (j) => `<a class="mini" target="_blank" referrerpolicy="origin" title="Apply to just this company (on your Mac)"
+    href="http://127.0.0.1:8787/?go=1&only=${encodeURIComponent(j.company.replace(/\s*\(.*$/, ""))}">▶ Apply</a>`;
+  $("queue").innerHTML = table([["#", "num"], ["Company"], ["Role"], ["Country", "hide-sm"], ["Deadline", "hide-sm"], ["Account"], [""]],
+    ready.map((j, i) => [i + 1, link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.country), fmt(j.deadline), acctChip(j.account), goLink(j)]));
   const toMake = [...new Set(ready.filter(j => j.account === "create").map(j => j.company))];
   if (toMake.length) $("queue").insertAdjacentHTML("beforeend", `<p class="note">Accounts to create (vnathany@iu.edu): ${esc(toMake.join(", "))}</p>`);
   $("held").innerHTML = table([["Company"], ["Role"], ["Note", "hide-sm"]],

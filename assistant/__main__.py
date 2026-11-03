@@ -22,7 +22,8 @@ def main():
 
     sub.add_parser("status", help="show pipeline and deadlines in the next 7 days")
     sub.add_parser("dashboard", help="update your private web dashboard on Vercel")
-    sub.add_parser("app", help="open the Apply page (live browser + chat) on this Mac")
+    apl = sub.add_parser("app", help="open the Apply page on this Mac (chat docked inside Chrome)")
+    apl.add_argument("--background", action="store_true", help="run quietly (used at login); don't open a page")
     sub.add_parser("daily", help="once-a-day routine: run + inbox + To Do tab + Notes widget")
     sub.add_parser("todo", help="rebuild just the To Do tab and the Notes widget (quick)")
     dn = sub.add_parser("done", help="mark email to-do item(s) as done, e.g. ./jobs done 1,3")
@@ -83,7 +84,7 @@ def main():
                 scan(a.days)
         elif a.cmd == "app":
             from .app_cmd import serve
-            serve()
+            serve(open_browser=not a.background)
         elif a.cmd == "dashboard":
             from .dashboard_cmd import deploy
             deploy()

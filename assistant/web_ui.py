@@ -126,6 +126,34 @@ class Bridge:
         except Exception:
             time.sleep(seconds)
 
+    def attach_panel(self, ctx, page):
+        """Dock the chat inside every Chrome tab (right side). It talks to us through a Playwright binding,
+        so it works on any job site (no network calls, nothing the site can block or read)."""
+        from pathlib import Path
+
+        def handler(source, msg):
+            msg = msg or {}
+            op = msg.get("op")
+            if op == "state":
+                with self.lock:
+                    total = len(self.events)
+                    since = int(msg.get("since", -1))
+                    start = max(0, total - 60) if since < 0 else since
+                    return {"start": start, "events": self.events[start:], "pending": self.pending,
+                            "running": self.running}
+            if op == "answer":
+                self.answers.put((int(msg.get("qid", 0)), str(msg.get("value", ""))[:500]))
+                return True
+            return False
+
+        js = (Path(__file__).with_name("panel.js")).read_text()
+        ctx.expose_binding("__jaBridge", handler)
+        ctx.add_init_script(script=js)
+        try:
+            page.evaluate(js)                      # the tab that's already open
+        except Exception:
+            pass
+
     def arrange_chrome(self, page):
         """Put the automated Chrome on the left two-thirds of the screen (the chat sits on the right third)."""
         if not self.screen:

@@ -23,6 +23,7 @@ from .web_ui import Bridge, WebConsole
 console = Console()
 PAGE = Path(__file__).with_name("app_page.html")
 HOST, PORT = "127.0.0.1", 8787
+DASHBOARD_ORIGIN = "https://job-dashboard-one-lemon.vercel.app"
 
 
 BROWSERS = {"Google Chrome", "Safari", "Microsoft Edge", "Brave Browser"}
@@ -92,10 +93,18 @@ def serve(open_browser: bool = True):
         def do_GET(self):
             u = urlparse(self.path)
             q = parse_qs(u.query)
+            if u.path == "/" and self._ok_origin():
+                # Same-origin only: other websites can open this page but can't read the secret inside it.
+                ref = self.headers.get("Referer") or ""
+                only = (q.get("only") or [""])[0][:60]
+                # One-click start only when the click came from YOUR dashboard (other sites can't fake this).
+                auto = (q.get("go") or [""])[0] == "1" and ref.startswith(DASHBOARD_ORIGIN + "/")
+                html = (PAGE.read_text().replace("__TOKEN__", token)
+                        .replace("__AUTOSTART__", "true" if auto else "false")
+                        .replace("__ONLY__", json.dumps(only)))
+                return self._send(200, html.encode(), "text/html; charset=utf-8")
             if not self._authed(q):
-                return self._send(403, b"Open the link that `./jobs app` printed.", "text/plain")
-            if u.path == "/":
-                return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+                return self._send(403, b"Open http://127.0.0.1:8787 on this Mac.", "text/plain")
             if u.path == "/api/state":
                 n = int((q.get("since") or ["0"])[0])
                 return self._json({"events": bridge.since(n), "pending": bridge.pending, "running": bridge.running,
@@ -125,10 +134,6 @@ def serve(open_browser: bool = True):
             if u.path == "/api/start":
                 if bridge.running:
                     return self._json({"ok": False, "error": "already running"})
-                sc = body.get("screen") or {}
-                if all(isinstance(sc.get(k), (int, float)) for k in ("w", "h", "x", "y")) and sc["w"] > 400:
-                    bridge.screen = sc
-                    move_chat_window(str(body.get("browser") or ""), sc, bridge)
                 th = threading.Thread(target=run_apply, args=(str(body.get("only") or "").strip(),), daemon=True)
                 state["thread"] = th
                 th.start()
@@ -141,7 +146,7 @@ def serve(open_browser: bool = True):
             return self._json({"error": "not found"}, 404)
 
     srv = ThreadingHTTPServer((HOST, PORT), H)
-    url = f"http://{HOST}:{PORT}/?t={token}"
+    url = f"http://{HOST}:{PORT}/"
     console.print(f"[bold]Apply page is running[/] (only on this Mac): {url}\n"
                   "Keep this terminal open. Press Ctrl+C here to stop it.")
     if open_browser:

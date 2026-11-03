@@ -248,17 +248,16 @@ The code can live in a **private** GitHub repo. Your personal files never go the
 | Too many / too few jobs | Adjust `settings.yaml` (see above) |
 
 
-## Apply page (Chrome + chat side by side)
+## Apply page (chat docked inside Chrome)
 
-Prefer clicking to typing in the terminal? Double-click **Apply.command** (or run `./jobs app`).
-A chat page opens in your browser — on your Mac only, never on the internet. Press **Start**:
+**From your dashboard:** click **▶ Start applying** (or **▶ Apply** next to one job). The Apply page opens on
+your Mac and starts. Chrome opens with my chat **docked on the right of the page** — answer me there with
+buttons (*Continue · Skip this job · Quit · Yes/No · I submitted it*). Hide/show it with ⟩.
 
-- **Chrome** opens on the **left two-thirds** of your screen — work in it as normal (sign in, fix fields,
-  click Submit yourself).
-- **The chat** moves to the **right third**. I tell you what I filled and what needs you, with buttons:
-  *Continue · Skip this job · Quit · Yes/No · I submitted it*.
-- Type a company in **Only** (e.g. `MUFG`) before Start to do just those jobs.
+**One-time setup** so the button always works: double-click **apply_server_at_login.command** — it keeps the
+Apply page available at http://127.0.0.1:8787 and starts by itself when you log in
+(`./apply_server_at_login.command off` turns it off). Without it, double-click **Apply.command** first.
 
-The first time, macOS may ask to let Terminal control your browser (that's how the chat window moves).
-Same rules as always: I never click Submit, never type passwords, never solve CAPTCHAs.
-Keep the Terminal window that opened; closing it stops the page.
+Only works on your Mac (nothing is reachable from the internet). The one-click start only works when the click
+comes from your own dashboard. Same rules as always: I never click Submit, never type passwords, never solve
+CAPTCHAs. While I'm filling a form, the panel lets clicks pass through to the page underneath.

@@ -70,15 +70,15 @@ input[type=text] { font: inherit; padding: 6px 10px; border: 1px solid var(--lin
   </div>
 </header>
 <div class="msgs" id="msgs">
-  <div class="b system welcome">Press <b>Start</b>. Chrome opens on the <b>left</b> of your screen and this chat moves to the <b>right</b>.<br>
-    Work in Chrome as normal — sign in, fix fields, click Submit yourself — and answer me here.</div>
+  <div class="b system welcome">Press <b>Start</b>. Chrome opens with my chat <b>docked on the right of the page</b> —
+    answer me there (or here). Work in Chrome as normal: sign in, fix fields, click Submit yourself.</div>
 </div>
 <div class="reply">
   <div class="choices" id="choices"></div>
   <div class="hint" id="hint">Nothing to answer right now.</div>
 </div>
 <script>
-const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const TOKEN = "__TOKEN__";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const api = (path, body) => fetch(path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(TOKEN), body ? {
@@ -158,6 +158,9 @@ $("start").onclick = async () => {
   await api("/api/start", {only: $("only").value, browser: browserApp(),
     screen: {w: screen.availWidth, h: screen.availHeight, x: screen.availLeft || 0, y: screen.availTop || 0}});
 };
+const AUTOSTART = __AUTOSTART__, ONLY = __ONLY__;
+if (ONLY) $("only").value = ONLY;
+if (AUTOSTART) setTimeout(() => { if (!running) $("start").click(); }, 800);
 $("quit").onclick = async () => { if (confirm("Stop applying for today? (Nothing gets submitted.)")) await api("/api/quit", {}); };
 </script>
 </body>
