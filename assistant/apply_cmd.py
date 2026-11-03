@@ -405,6 +405,11 @@ def apply(only: str | None = None):
                       + ", ".join(sorted({str(r['Company']) for r in on_hold})) + " — skipped.[/]")
     if only:
         rows = [r for r in rows if only.lower() in f"{r['Company']} {r['Role']}".lower()]
+    expired = [r for r in rows if to_date(r["Deadline"]) and to_date(r["Deadline"]) < date.today()]
+    if expired:
+        rows = [r for r in rows if r not in expired]
+        console.print(f"[yellow]{len(expired)} job(s) left out — their deadline has passed:[/] " +
+                      "; ".join(f"{r['Company']}: {str(r['Role'])[:45]} ({to_date(r['Deadline']):%m/%d})" for r in expired))
     # Jobs you starred "Apply next" on the dashboard go first; then earliest deadline, best fit.
     rows.sort(key=lambda r: (str(r["Job ID"]) not in next_ids, to_date(r["Deadline"]) or date(2100, 1, 1), -(r["Fit Score"] or 0)))
     if next_ids & {str(r["Job ID"]) for r in rows}:
