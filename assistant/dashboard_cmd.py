@@ -135,7 +135,10 @@ def deploy(quiet: bool = False) -> str | None:
     if r.returncode != 0:
         console.print(f"[red]Dashboard deploy failed:[/] {r.stderr.strip()[-400:]}")
         return None
-    url = next((l.strip() for l in (r.stdout + "\n" + r.stderr).splitlines()[::-1] if l.strip().startswith("https://")), "")
+    import re
+    urls = list(dict.fromkeys(re.findall(r"https://[\w.-]+\.vercel\.app", r.stdout + "\n" + r.stderr)))
+    # The short "Aliased" address stays the same every time; the long one changes with each update.
+    url = next((u for u in urls if not re.search(r"-[a-z0-9]{9}-", u)), urls[-1] if urls else "")
     if not quiet:
         console.print(f"🌐 Dashboard updated: {url}")
     return url
