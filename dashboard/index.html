@@ -64,6 +64,22 @@ input[type=search] { flex: 1 1 220px; }
 .bar .track { background: var(--chip); border-radius: 6px; }
 .role { color: var(--muted); font-size: 13px; }
 .hidden { display: none; }
+.check { display: flex; align-items: flex-start; gap: 10px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.check:last-child { border-bottom: none; }
+.check input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); flex: none; cursor: pointer; }
+.check .what { flex: 1; }
+.check.done .what { text-decoration: line-through; color: var(--muted); }
+.check .tag { margin-left: auto; }
+.btns { display: flex; gap: 4px; flex-wrap: wrap; }
+.btns button { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.btns button.on { background: var(--accent); border-color: var(--accent); color: var(--card); }
+.btns button.on.bad { background: var(--bad); border-color: var(--bad); }
+.btns button.on.warn { background: var(--warn); border-color: var(--warn); }
+.note { font-size: 13px; color: var(--muted); margin: 0 0 12px; }
+.saving { opacity: .55; pointer-events: none; }
+tr.picked td { background: var(--accent-soft); }
+tr.gone td { opacity: .5; }
 @media (max-width: 640px) { .hide-sm { display: none; } td, th { padding: 6px 4px; } }
 </style>
 </head>
@@ -84,13 +100,15 @@ input[type=search] { flex: 1 1 220px; }
 
   <section id="today">
     <div class="kpis" id="kpis"></div>
-    <div class="card"><h2>📧 Emails that need you</h2><div id="todos"></div></div>
+    <div class="card"><h2>☑️ From your email</h2>
+      <p class="note">Tick things off here. Your tracker updates the next time your Mac syncs: the 7 AM run, when you start <code>./jobs apply</code>, or <code>./jobs dashboard</code>.</p>
+      <div id="checklist"></div></div>
     <div class="card"><h2>⏰ Deadlines in the next 7 days</h2><div id="due"></div></div>
-    <div class="card"><h2>✅ Action items</h2><div id="actions"></div></div>
   </section>
 
   <section id="apply" class="hidden">
-    <div class="card"><h2>Ready to apply — in the order <code>./jobs apply</code> takes them</h2><div id="queue"></div></div>
+    <div class="card"><h2>Ready to apply — in the order <code>./jobs apply</code> takes them</h2>
+      <div id="queue"></div></div>
     <div class="card"><h2>⏳ On hold</h2><div id="held"></div></div>
   </section>
 
@@ -118,7 +136,7 @@ input[type=search] { flex: 1 1 220px; }
   </section>
 
   <section id="accounts" class="hidden">
-    <div class="card"><h2>Portal accounts</h2><div id="acct"></div></div>
+    <div class="card"><h2>Accounts you've created</h2><div id="acct"></div></div>
   </section>
 </div>
 
@@ -131,44 +149,82 @@ const STATUS_CHIP = {Submitted: "acc", Prepared: "warn", Interview: "good", Offe
 const chip = (s, cls) => `<span class="chip ${cls ?? STATUS_CHIP[s] ?? ""}">${esc(s)}</span>`;
 const acctChip = (a) => a === "have" ? chip("✓ have it", "good") : a === "create" ? chip("✗ create", "bad") : chip("none needed", "");
 const link = (j) => j.link ? `<a href="${esc(j.link)}" target="_blank" rel="noopener noreferrer">${esc(j.company)}</a>` : esc(j.company);
-function table(head, rows) {
+function table(head, rows, rowClass) {
   if (!rows.length) return '<p class="empty">Nothing here.</p>';
   return `<div class="tablewrap"><table><thead><tr>${head.map(h => `<th class="${h[1] || ""}">${h[0]}</th>`).join("")}</tr></thead>
-    <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td class="${head[i][1] || ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    <tbody>${rows.map((r, i) => `<tr class="${rowClass ? rowClass(i) : ""}">${r.map((c, k) => `<td class="${head[k][1] || ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 
-fetch("data.json", {cache: "no-store"}).then(r => r.json()).then((D) => {
-  const T = D.today;
-  $("updated").textContent = "Updated " + new Date(D.generated).toLocaleString(undefined, {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
-  const c = D.counts;
-  const jobs = D.jobs;
+let D = null, TICKS = {};
+const ticked = (key) => !!(TICKS[key] && TICKS[key].done);
+
+async function setTick(key, kind, job_id, label, done, el) {
+  const before = TICKS[key];
+  if (done) TICKS[key] = {done: true, kind, job_id, label}; else delete TICKS[key];
+  el && el.classList.add("saving");
+  try {
+    const r = await fetch("api/state", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({key, kind, job_id, label, done})});
+    if (!r.ok) throw new Error(r.status);
+    TICKS = (await r.json()).ticks || {};
+  } catch (e) {
+    if (before) TICKS[key] = before; else delete TICKS[key];
+    alert("Couldn't save that tick — check your connection and try again.");
+  }
+  render();
+}
+
+function checkItem(key, kind, job_id, label, html, tag) {
+  const on = ticked(key);
+  return `<label class="check ${on ? "done" : ""}"><input type="checkbox" data-key="${esc(key)}" data-kind="${kind}"
+    data-job="${esc(job_id || "")}" data-label="${esc(label)}" ${on ? "checked" : ""}><span class="what">${html}</span>${tag || ""}</label>`;
+}
+
+function render() {
+  if (!D) return;
+  const T = D.today, c = D.counts, jobs = D.jobs;
+  const isGone = (j) => ["submitted", "skip", "hold"].some(k => ticked(`${k}:${j.id}`));
   const ready = jobs.filter(j => j.status === "Prepared" && !j.on_hold)
-    .sort((a, b) => (a.deadline || "9999").localeCompare(b.deadline || "9999") || (b.fit || 0) - (a.fit || 0));
+    .sort((a, b) => (ticked(`apply_next:${b.id}`) - ticked(`apply_next:${a.id}`)) ||
+      (a.deadline || "9999").localeCompare(b.deadline || "9999") || (b.fit || 0) - (a.fit || 0));
+  const live = ready.filter(j => !isGone(j));
+
   $("kpis").innerHTML = [
     ["Submitted", (c.Submitted || 0) + (c.Interview || 0) + (c.Offer || 0) + (c.Rejected || 0)],
-    ["Interviews", c.Interview || 0], ["Offers", c.Offer || 0], ["Ready to apply", ready.length],
-    ["Emails to handle", D.todos.length], ["Rejected", c.Rejected || 0],
+    ["Interviews", c.Interview || 0], ["Offers", c.Offer || 0], ["Ready to apply", live.length],
+    ["Emails to handle", D.todos.filter(t => !ticked("email_done:" + t.key)).length], ["Rejected", c.Rejected || 0],
   ].map(([k, v]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");
 
-  $("todos").innerHTML = table([["Company"], ["What"], ["Due"]], D.todos.map(t => [
-    esc(t.company), esc(t.what), t.overdue ? chip("OVERDUE " + fmt(t.due), "bad") : t.due ? chip(fmt(t.due), "warn") : chip("ASAP", "warn")]));
+  // ---- the checklist
+  const items = [];
+  D.todos.forEach(t => items.push(checkItem("email_done:" + t.key, "email_done", "", `${t.company}: ${t.what}`,
+    `📧 <b>${esc(t.company)}</b> — ${esc(t.what)}`,
+    t.overdue ? chip("OVERDUE " + fmt(t.due), "bad") : t.due ? chip("due " + fmt(t.due), "warn") : chip("ASAP", "warn"))));
+  jobs.filter(j => /ACTION:/.test(j.notes) && !["Rejected", "Skipped"].includes(j.status)).forEach(j =>
+    items.push(checkItem("action_done:" + j.id, "action_done", j.id, j.company,
+      `✅ <b>${esc(j.company)}</b> — ${esc((j.notes.match(/ACTION:\s*([^|]*)/) || ["", ""])[1])}`)));
+  $("checklist").innerHTML = items.length ? items.join("") : '<p class="empty">No emails need you right now. 🎉</p>';
 
-  const soon = jobs.concat(D.found).filter(j => j.deadline && ["Prepared", "Found"].includes(j.status) && !j.on_hold)
+  const soon = jobs.concat(D.found).filter(j => j.deadline && ["Prepared", "Found"].includes(j.status) && !j.on_hold && !isGone(j))
     .map(j => ({...j, d: daysTo(j.deadline, T)})).filter(j => j.d >= 0 && j.d <= 7).sort((a, b) => a.d - b.d);
   $("due").innerHTML = table([["Deadline"], ["Company"], ["Role", "hide-sm"], ["Status"]], soon.map(j => [
     chip(fmt(j.deadline) + (j.d <= 3 ? ` · ${j.d}d` : ""), j.d <= 3 ? "bad" : "warn"), link(j), `<span class="role">${esc(j.role)}</span>`,
     j.status === "Prepared" ? chip("ready", "good") : chip("no letter yet", "")]));
 
-  const acts = jobs.filter(j => /ACTION:/.test(j.notes) && !["Rejected", "Skipped"].includes(j.status));
-  $("actions").innerHTML = table([["Company"], ["What to do"]], acts.map(j => [link(j), esc((j.notes.match(/ACTION:[^|]*/) || [""])[0])]));
-
-  $("queue").innerHTML = table([["#", "num"], ["Company"], ["Role"], ["Country", "hide-sm"], ["Fit", "num hide-sm"], ["Deadline"], ["Account"]],
-    ready.map((j, i) => [i + 1, link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.country), j.fit ?? "", fmt(j.deadline), acctChip(j.account)]));
+  // ---- apply list with buttons
+  $("queue").innerHTML = table([["#", "num"], ["Company"], ["Role"], ["Country", "hide-sm"], ["Deadline", "hide-sm"], ["Account"]],
+    ready.map((j, i) => [i + 1, link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.country), fmt(j.deadline), acctChip(j.account)]));
   const toMake = [...new Set(ready.filter(j => j.account === "create").map(j => j.company))];
-  if (toMake.length) $("queue").insertAdjacentHTML("beforeend", `<p class="sub">Accounts to create (vnathany@iu.edu): ${esc(toMake.join(", "))}</p>`);
+  if (toMake.length) $("queue").insertAdjacentHTML("beforeend", `<p class="note">Accounts to create (vnathany@iu.edu): ${esc(toMake.join(", "))}</p>`);
   $("held").innerHTML = table([["Company"], ["Role"], ["Note", "hide-sm"]],
     jobs.filter(j => j.on_hold && ["Prepared", "Found"].includes(j.status)).map(j => [link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.notes)]));
 
+  const made = D.accounts.filter(a => a.created);
+  $("acct").innerHTML = table([["Portal"], ["Site"]], made.map(a => [esc(a.portal), esc(a.key.split("|").slice(1).join("|").trim())]));
+}
+
+function renderStatic() {
+  const T = D.today, c = D.counts, jobs = D.jobs;
   const order = ["Submitted", "Interview", "Offer", "Rejected", "Prepared", "Skipped"];
   const max = Math.max(1, ...order.map(s => c[s] || 0));
   $("statusbars").innerHTML = order.map(s => `<div class="bar"><span>${s}</span><span class="track"><i style="width:${(100 * (c[s] || 0) / max).toFixed(1)}%"></i></span><span class="num">${c[s] || 0}</span></div>`).join("");
@@ -179,7 +235,6 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then((D) => {
   jobs.filter(j => j.submitted).forEach(j => { const d = new Date(j.submitted); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); const k = d.toISOString().slice(0, 10); weeks[k] = (weeks[k] || 0) + 1; });
   const wk = Object.keys(weeks).sort(); const wmax = Math.max(1, ...Object.values(weeks));
   $("weekly").innerHTML = wk.length ? wk.map(k => `<div class="bar"><span>Week of ${fmt(k)}</span><span class="track"><i style="width:${(100 * weeks[k] / wmax).toFixed(1)}%"></i></span><span class="num">${weeks[k]}</span></div>`).join("") : '<p class="empty">No submissions yet.</p>';
-
   [...new Set(jobs.map(j => j.status))].sort().forEach(s => $("fs").insertAdjacentHTML("beforeend", `<option>${esc(s)}</option>`));
   countries.forEach(k => { $("fc").insertAdjacentHTML("beforeend", `<option>${esc(k)}</option>`); $("fc2").insertAdjacentHTML("beforeend", `<option>${esc(k)}</option>`); });
   function drawAll() {
@@ -198,9 +253,20 @@ fetch("data.json", {cache: "no-store"}).then(r => r.json()).then((D) => {
       list.map(j => [j.fit ?? "", link(j), `<span class="role">${esc(j.role)}</span>`, esc(j.country), fmt(j.deadline)]));
   }
   ["q2", "fc2"].forEach(id => $(id).addEventListener("input", drawFound)); drawFound();
+}
 
-  $("acct").innerHTML = table([["Portal"], ["Account"], ["Status"]],
-    D.accounts.map(a => [esc(a.portal), esc(a.key.split("|").slice(1).join("|").trim()), a.created ? chip("✓ created", "good") : chip("not yet", "")]));
+document.addEventListener("change", (e) => {
+  const el = e.target; if (!el.matches('input[type=checkbox][data-key]')) return;
+  setTick(el.dataset.key, el.dataset.kind, el.dataset.job, el.dataset.label, el.checked, el.closest(".check"));
+});
+
+Promise.all([
+  fetch("data.json", {cache: "no-store"}).then(r => r.json()),
+  fetch("api/state", {cache: "no-store"}).then(r => r.ok ? r.json() : {ticks: {}}).catch(() => ({ticks: {}})),
+]).then(([data, state]) => {
+  D = data; TICKS = state.ticks || {};
+  $("updated").textContent = "Updated " + new Date(D.generated).toLocaleString(undefined, {weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  renderStatic(); render();
 }).catch(() => { $("updated").textContent = "Couldn't load data."; });
 
 $("tabs").addEventListener("click", (e) => {

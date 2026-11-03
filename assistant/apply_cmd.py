@@ -361,6 +361,14 @@ def apply(only: str | None = None):
         console.print("No tracker yet — run ./jobs run first.")
         return
     backup(paths.TRACKER, paths.BACKUPS)
+    next_ids = set()
+    try:                                           # pick up what you ticked on the web dashboard
+        from .dashboard_cmd import read_ticks, sync_ticks
+        for c in sync_ticks():
+            console.print(f"  ✓ from your dashboard — {c}")
+        next_ids = {v.get("job_id") for v in read_ticks().values() if v.get("kind") == "apply_next" and v.get("done")}
+    except Exception as e:
+        console.print(f"[dim]Dashboard ticks not read ({e}).[/]")
     tracker = Tracker(paths.TRACKER)
     accounts = tracker.accounts()
     today = date.today()
@@ -373,7 +381,10 @@ def apply(only: str | None = None):
                       + ", ".join(sorted({str(r['Company']) for r in on_hold})) + " — skipped.[/]")
     if only:
         rows = [r for r in rows if only.lower() in f"{r['Company']} {r['Role']}".lower()]
-    rows.sort(key=lambda r: (to_date(r["Deadline"]) or date(2100, 1, 1), -(r["Fit Score"] or 0)))
+    # Jobs you starred "Apply next" on the dashboard go first; then earliest deadline, best fit.
+    rows.sort(key=lambda r: (str(r["Job ID"]) not in next_ids, to_date(r["Deadline"]) or date(2100, 1, 1), -(r["Fit Score"] or 0)))
+    if next_ids & {str(r["Job ID"]) for r in rows}:
+        console.print(f"⭐ {len(next_ids & {str(r['Job ID']) for r in rows})} job(s) you picked on the dashboard come first.")
     if not rows:
         console.print("No jobs with Status = Prepared. Run ./jobs run first (or check your filter).")
         return
