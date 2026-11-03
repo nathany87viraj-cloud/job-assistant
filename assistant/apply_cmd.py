@@ -439,6 +439,7 @@ def apply(only: str | None = None):
                 return
             raise
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        quitting = False
         if UI is not None:
             UI.ctx = ctx
             UI.attach_panel(ctx, page)
@@ -527,11 +528,14 @@ def apply(only: str | None = None):
                     continue
         except QuitAll:
             console.print("\nStopping for today.")
+            quitting = True
         finally:
-            try:   # never yank the browser away while you might still be working in it
-                safe_input("\n👉 Press Enter to close the Chrome window (finish anything you're doing in it first): ")
-            except (EOFError, KeyboardInterrupt):
-                pass
+            # On the Apply page, Quit means quit: close Chrome straight away and go back to the dashboard.
+            if not (UI is not None and quitting):
+                try:   # never yank the browser away while you might still be working in it
+                    safe_input("\n👉 Press Enter to close the Chrome window (finish anything you're doing in it first): ")
+                except (EOFError, KeyboardInterrupt):
+                    pass
             try:
                 ctx.close()
             except Exception:

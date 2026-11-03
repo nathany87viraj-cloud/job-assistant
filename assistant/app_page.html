@@ -84,7 +84,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":
 const api = (path, body) => fetch(path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(TOKEN), body ? {
   method: "POST", headers: {"Content-Type": "application/json", "X-Token": TOKEN}, body: JSON.stringify(body)} : {headers: {"X-Token": TOKEN}});
 
-let seen = 0, pendingId = null, running = false;
+let seen = 0, pendingId = null, running = false, wasRunning = false;
 
 function addMsg(ev) {
   const box = $("msgs");
@@ -136,6 +136,11 @@ async function poll() {
     if (r.ok) {
       const s = await r.json();
       s.events.forEach(addMsg); seen += s.events.length;
+      if (wasRunning && !s.running) {                 // session over (Quit, or the list is done) → back home
+        addMsg({kind: "system", text: "All done — taking you back to your dashboard…"});
+        setTimeout(() => { location.href = DASHBOARD; }, 2500);
+      }
+      wasRunning = s.running;
       running = s.running;
       $("status").textContent = s.running ? (s.pending ? "Waiting for you" : "Working…") : "Idle";
       $("start").disabled = s.running; $("quit").disabled = !s.running;
@@ -158,7 +163,8 @@ $("start").onclick = async () => {
   await api("/api/start", {only: $("only").value, browser: browserApp(),
     screen: {w: screen.availWidth, h: screen.availHeight, x: screen.availLeft || 0, y: screen.availTop || 0}});
 };
-const AUTOSTART = __AUTOSTART__, ONLY = __ONLY__;
+const AUTOSTART = __AUTOSTART__, ONLY = __ONLY__, DASHBOARD = __DASHBOARD__;
+
 if (ONLY) $("only").value = ONLY;
 if (AUTOSTART) setTimeout(() => { if (!running) $("start").click(); }, 800);
 $("quit").onclick = async () => { if (confirm("Stop applying for today? (Nothing gets submitted.)")) await api("/api/quit", {}); };

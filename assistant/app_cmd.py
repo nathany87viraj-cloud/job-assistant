@@ -101,7 +101,8 @@ def serve(open_browser: bool = True):
                 auto = (q.get("go") or [""])[0] == "1" and ref.startswith(DASHBOARD_ORIGIN + "/")
                 html = (PAGE.read_text().replace("__TOKEN__", token)
                         .replace("__AUTOSTART__", "true" if auto else "false")
-                        .replace("__ONLY__", json.dumps(only)))
+                        .replace("__ONLY__", json.dumps(only))
+                        .replace("__DASHBOARD__", json.dumps(DASHBOARD_ORIGIN + "/")))
                 return self._send(200, html.encode(), "text/html; charset=utf-8")
             if not self._authed(q):
                 return self._send(403, b"Open http://127.0.0.1:8787 on this Mac.", "text/plain")
