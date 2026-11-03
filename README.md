@@ -248,16 +248,17 @@ The code can live in a **private** GitHub repo. Your personal files never go the
 | Too many / too few jobs | Adjust `settings.yaml` (see above) |
 
 
-## Apply page (live browser + chat)
+## Apply page (Chrome + chat side by side)
 
 Prefer clicking to typing in the terminal? Double-click **Apply.command** (or run `./jobs app`).
-A page opens in your browser — on your Mac only, never on the internet:
+A chat page opens in your browser — on your Mac only, never on the internet. Press **Start**:
 
-- **Left:** a live view of the Chrome tab I'm filling. Click to fix a field, scroll, click and type.
-- **Right:** a chat. I tell you what I filled and what needs you, with buttons:
-  *Continue · Skip this job · Quit for today · Yes/No · I submitted it*.
-- Type **"Only"** (e.g. `MUFG`) before *Start applying* to do just those jobs.
+- **Chrome** opens on the **left two-thirds** of your screen — work in it as normal (sign in, fix fields,
+  click Submit yourself).
+- **The chat** moves to the **right third**. I tell you what I filled and what needs you, with buttons:
+  *Continue · Skip this job · Quit · Yes/No · I submitted it*.
+- Type a company in **Only** (e.g. `MUFG`) before Start to do just those jobs.
 
+The first time, macOS may ask to let Terminal control your browser (that's how the chat window moves).
 Same rules as always: I never click Submit, never type passwords, never solve CAPTCHAs.
-Use the **real Chrome window** for sign-ins, passwords and CAPTCHAs — the live view refuses to type into
-password boxes. Keep the Terminal window that opened; closing it stops the page.
+Keep the Terminal window that opened; closing it stops the page.

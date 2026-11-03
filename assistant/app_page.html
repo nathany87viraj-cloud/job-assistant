@@ -6,100 +6,77 @@
 <title>Apply Assistant</title>
 <style>
 :root {
-  --bg: #f4f5f7; --panel: #ffffff; --ink: #14181f; --muted: #6b7380; --line: #e2e5ea; --accent: #1f3864;
-  --accent-ink: #ffffff; --bot: #f1f3f6; --you: #1f3864; --you-ink: #fff; --good: #1d7a46; --good-soft: #e5f4ec;
+  --bg: #ffffff; --ink: #14181f; --muted: #6b7380; --line: #e2e5ea; --accent: #1f3864; --accent-ink: #ffffff;
+  --bot: #f1f3f6; --you: #1f3864; --you-ink: #fff; --good: #1d7a46; --good-soft: #e5f4ec;
   --warn: #8a5300; --warn-soft: #fcf1de; --bad: #b42318; --bad-soft: #fde9e7; --job: #e9eef8;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0e1115; --panel: #161a20; --ink: #e7eaee; --muted: #98a1ad; --line: #262c35; --accent: #8fb0ea;
-    --accent-ink: #0e1115; --bot: #1e232b; --you: #3a5a98; --you-ink: #fff; --good: #63c992; --good-soft: #15281e;
+    --bg: #161a20; --ink: #e7eaee; --muted: #98a1ad; --line: #262c35; --accent: #8fb0ea; --accent-ink: #0e1115;
+    --bot: #1e232b; --you: #3a5a98; --you-ink: #fff; --good: #63c992; --good-soft: #15281e;
     --warn: #e7b65e; --warn-soft: #2c2413; --bad: #f08b80; --bad-soft: #301a18; --job: #1b2536;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0e1115; --panel: #161a20; --ink: #e7eaee; --muted: #98a1ad; --line: #262c35; --accent: #8fb0ea;
-  --accent-ink: #0e1115; --bot: #1e232b; --you: #3a5a98; --you-ink: #fff; --good: #63c992; --good-soft: #15281e;
+  --bg: #161a20; --ink: #e7eaee; --muted: #98a1ad; --line: #262c35; --accent: #8fb0ea; --accent-ink: #0e1115;
+  --bot: #1e232b; --you: #3a5a98; --you-ink: #fff; --good: #63c992; --good-soft: #15281e;
   --warn: #e7b65e; --warn-soft: #2c2413; --bad: #f08b80; --bad-soft: #301a18; --job: #1b2536;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-body { margin: 0; background: var(--bg); color: var(--ink);
-  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; display: flex; flex-direction: column; }
-header { display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
-header h1 { font-size: 16px; margin: 0; }
-header .status { color: var(--muted); font-size: 13px; }
-header .grow { flex: 1; }
-button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 6px 12px; }
+body { margin: 0; background: var(--bg); color: var(--ink); display: flex; flex-direction: column;
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; }
+header { padding: 10px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.top { display: flex; align-items: baseline; gap: 8px; }
+.top h1 { font-size: 16px; margin: 0; }
+.status { color: var(--muted); font-size: 13px; }
+.controls { display: flex; gap: 6px; }
+.controls input { flex: 1; min-width: 0; }
+button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); padding: 6px 12px; }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 button:disabled { opacity: .5; cursor: default; }
-input[type=text] { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
-main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 400px; min-height: 0; }
-.view { position: relative; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-.viewbar { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel); }
-.viewbar .grow { flex: 1; }
-.stage { flex: 1; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 12px; outline: none; }
-.stage:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-.stage img { max-width: 100%; height: auto; border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,.15); cursor: pointer; user-select: none; -webkit-user-drag: none; }
-.placeholder { margin: auto; color: var(--muted); text-align: center; max-width: 360px; }
-.chat { display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+input[type=text] { font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 .msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-.b { max-width: 92%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
+.b { max-width: 94%; padding: 8px 12px; border-radius: 14px; white-space: pre-wrap; word-wrap: break-word; }
 .b.bot, .b.ask { background: var(--bot); align-self: flex-start; border-bottom-left-radius: 4px; }
 .b.you { background: var(--you); color: var(--you-ink); align-self: flex-end; border-bottom-right-radius: 4px; }
 .b.success { background: var(--good-soft); color: var(--good); align-self: flex-start; }
 .b.warn { background: var(--warn-soft); color: var(--warn); align-self: flex-start; }
 .b.error { background: var(--bad-soft); color: var(--bad); align-self: flex-start; }
-.b.system { align-self: center; color: var(--muted); font-size: 12px; background: none; padding: 2px; }
+.b.system { align-self: center; color: var(--muted); font-size: 12px; background: none; padding: 2px; text-align: center; }
 .b.job { align-self: stretch; max-width: 100%; background: var(--job); font-weight: 600; border-radius: 10px; margin-top: 8px; }
 .b.ask { border: 1px solid var(--accent); font-weight: 600; }
-.queue { align-self: stretch; max-width: 100%; background: var(--bot); border-radius: 12px; padding: 10px 12px; }
+.queue { align-self: stretch; background: var(--bot); border-radius: 12px; padding: 10px 12px; }
 .queue h3 { margin: 0 0 6px; font-size: 13px; }
-.queue ol { margin: 0; padding-left: 20px; max-height: 220px; overflow-y: auto; }
+.queue ol { margin: 0; padding-left: 20px; max-height: 240px; overflow-y: auto; }
 .queue li { margin: 2px 0; }
-.mark { display: inline-block; width: 18px; font-weight: 700; }
+.mark { display: inline-block; width: 16px; font-weight: 700; }
 .mark.have { color: var(--good); } .mark.create { color: var(--bad); } .mark.none { color: var(--muted); }
+.welcome b { color: var(--ink); }
 .reply { border-top: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choices button { flex: 1 1 auto; }
 .choices button:first-child { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .hint { color: var(--muted); font-size: 12px; }
-.typing { display: flex; gap: 6px; }
-.typing input { flex: 1; }
-@media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 55% 45%; } .view { border-right: none; border-bottom: 1px solid var(--line); } }
 </style>
 </head>
 <body>
 <header>
-  <h1>Apply Assistant</h1>
-  <span class="status" id="status">Idle</span>
-  <span class="grow"></span>
-  <input type="text" id="only" placeholder="Only (e.g. MUFG) — optional" size="22">
-  <button class="primary" id="start">Start applying</button>
-  <button id="quit" disabled>Quit for today</button>
+  <div class="top"><h1>Apply Assistant</h1><span class="status" id="status">Idle</span></div>
+  <div class="controls">
+    <input type="text" id="only" placeholder="Only (e.g. MUFG) — optional">
+    <button class="primary" id="start">Start</button>
+    <button id="quit" disabled>Quit</button>
+  </div>
 </header>
-<main>
-  <section class="view">
-    <div class="viewbar">
-      <span>Live view of the Chrome tab — click to fix a field, scroll with your trackpad, click the picture then type.</span>
-      <span class="grow"></span>
-      <button id="back" title="Browser back">← Back</button>
-    </div>
-    <div class="stage" id="stage" tabindex="0">
-      <div class="placeholder" id="ph">Press <b>Start applying</b>. Chrome opens and its page shows up here.<br><br>
-        For <b>sign-ins, passwords and CAPTCHAs</b> use the real Chrome window — I never handle those.</div>
-      <img id="frame" alt="Live view of the Chrome tab" hidden>
-      <textarea id="kbd" aria-label="Type into the live view" autocomplete="off" autocapitalize="off" spellcheck="false"
-        style="position:absolute; left:-9999px; top:0; width:1px; height:1px; opacity:0"></textarea>
-    </div>
-  </section>
-  <section class="chat">
-    <div class="msgs" id="msgs"></div>
-    <div class="reply">
-      <div class="choices" id="choices"></div>
-      <div class="hint" id="hint">Nothing to answer right now.</div>
-    </div>
-  </section>
-</main>
+<div class="msgs" id="msgs">
+  <div class="b system welcome">Press <b>Start</b>. Chrome opens on the <b>left</b> of your screen and this chat moves to the <b>right</b>.<br>
+    Work in Chrome as normal — sign in, fix fields, click Submit yourself — and answer me here.</div>
+</div>
+<div class="reply">
+  <div class="choices" id="choices"></div>
+  <div class="hint" id="hint">Nothing to answer right now.</div>
+</div>
 <script>
 const TOKEN = new URLSearchParams(location.search).get("t") || "";
 const $ = (id) => document.getElementById(id);
@@ -107,7 +84,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":
 const api = (path, body) => fetch(path + (path.includes("?") ? "&" : "?") + "t=" + encodeURIComponent(TOKEN), body ? {
   method: "POST", headers: {"Content-Type": "application/json", "X-Token": TOKEN}, body: JSON.stringify(body)} : {headers: {"X-Token": TOKEN}});
 
-let seen = 0, frameId = 0, pendingId = null, running = false;
+let seen = 0, pendingId = null, running = false;
 
 function addMsg(ev) {
   const box = $("msgs");
@@ -120,7 +97,6 @@ function addMsg(ev) {
       j.account === "have" ? "✓" : j.account === "create" ? "✗" : "–"}</span><b>${esc(j.company)}</b> (${esc(j.country)}) — ${esc(j.role)}</li>`).join("")}</ol>` +
       (need.length ? `<div class="hint" style="margin-top:6px">Accounts to create (vnathany@iu.edu): ${esc(need.join(", "))}</div>` : "");
   } else {
-    // merge consecutive plain bot lines into one bubble
     const last = box.lastElementChild;
     if (ev.kind === "bot" && last && last.classList.contains("bot") && !last.dataset.ask) {
       last.textContent += "\n" + ev.text; if (nearBottom) box.scrollTop = box.scrollHeight; return;
@@ -136,7 +112,11 @@ function addMsg(ev) {
 
 function showPending(p) {
   const c = $("choices");
-  if (!p) { if (pendingId !== null) c.innerHTML = ""; $("hint").textContent = running ? "Working… I'll ask when I need you." : "Nothing to answer right now."; pendingId = null; return; }
+  if (!p) {
+    if (pendingId !== null) c.innerHTML = "";
+    $("hint").textContent = running ? "Working… I'll ask when I need you." : "Nothing to answer right now.";
+    pendingId = null; document.title = "Apply Assistant"; return;
+  }
   if (p.id === pendingId) return;
   pendingId = p.id;
   c.innerHTML = p.choices.map(ch => `<button data-v="${esc(ch.value)}">${esc(ch.label)}</button>`).join("");
@@ -148,7 +128,6 @@ $("choices").addEventListener("click", async (e) => {
   const qid = pendingId;
   $("choices").querySelectorAll("button").forEach(x => x.disabled = true);
   await api("/api/answer", {qid, value: b.dataset.v});
-  document.title = "Apply Assistant";
 });
 
 async function poll() {
@@ -161,47 +140,25 @@ async function poll() {
       $("status").textContent = s.running ? (s.pending ? "Waiting for you" : "Working…") : "Idle";
       $("start").disabled = s.running; $("quit").disabled = !s.running;
       showPending(s.pending);
-      if (s.frame && s.frame !== frameId) {
-        frameId = s.frame;
-        const img = $("frame");
-        if (s.has_frame) {
-          img.hidden = false; $("ph").hidden = true;
-          img.src = "/api/frame?t=" + encodeURIComponent(TOKEN) + "&i=" + frameId;
-        } else {
-          img.hidden = true; $("ph").hidden = false;
-          $("ph").innerHTML = "Chrome is closed — this session has ended.<br><br>Press <b>Start applying</b> to begin another.";
-        }
-      }
     } else if (r.status === 403) { $("status").textContent = "Open the link that ./jobs app printed."; }
   } catch (e) { $("status").textContent = "Lost connection — is ./jobs app still running?"; }
-  setTimeout(poll, 600);
+  setTimeout(poll, 500);
 }
 poll();
 
-$("start").onclick = async () => { await api("/api/start", {only: $("only").value}); };
+function browserApp() {
+  const ua = navigator.userAgent;
+  if (/Edg\//.test(ua)) return "Microsoft Edge";
+  if (navigator.brave) return "Brave Browser";
+  if (/Chrome\//.test(ua)) return "Google Chrome";
+  if (/Safari\//.test(ua)) return "Safari";
+  return "";
+}
+$("start").onclick = async () => {
+  await api("/api/start", {only: $("only").value, browser: browserApp(),
+    screen: {w: screen.availWidth, h: screen.availHeight, x: screen.availLeft || 0, y: screen.availTop || 0}});
+};
 $("quit").onclick = async () => { if (confirm("Stop applying for today? (Nothing gets submitted.)")) await api("/api/quit", {}); };
-$("back").onclick = () => api("/api/input", {type: "back"});
-
-// ---- live view: clicks, scrolling, typing go to the Chrome tab
-const img = $("frame"), stage = $("stage");
-const pos = (e) => { const r = img.getBoundingClientRect(); return {x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height}; };
-const kbd = $("kbd");
-img.addEventListener("click", (e) => { kbd.focus(); api("/api/input", {type: "click", ...pos(e)}); });
-let wheelAcc = 0, wheelTimer = null, wheelPos = null;
-img.addEventListener("wheel", (e) => {
-  e.preventDefault(); wheelAcc += e.deltaY; wheelPos = pos(e);
-  if (!wheelTimer) wheelTimer = setTimeout(() => { api("/api/input", {type: "scroll", ...wheelPos, dx: 0, dy: wheelAcc}); wheelAcc = 0; wheelTimer = null; }, 120);
-}, {passive: false});
-let buf = "", bufTimer = null;
-const flush = () => { if (buf) api("/api/input", {type: "text", text: buf}); buf = ""; bufTimer = null; };
-// Text arrives through the hidden box (works for typing, paste and autocorrect alike)
-kbd.addEventListener("input", () => { if (kbd.value) { buf += kbd.value; kbd.value = ""; clearTimeout(bufTimer); bufTimer = setTimeout(flush, 150); } });
-kbd.addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
-  if (["Enter","Backspace","Tab","Escape","Delete","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End","PageUp","PageDown"].includes(e.key)) {
-    e.preventDefault(); flush(); api("/api/input", {type: "key", key: e.key});
-  }
-});
 </script>
 </body>
 </html>

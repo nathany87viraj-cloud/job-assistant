@@ -440,6 +440,7 @@ def apply(only: str | None = None):
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         if UI is not None:
             UI.ctx = ctx
+            UI.arrange_chrome(page)
         try:
             for i, row in enumerate(rows, 1):
                 found = load_application(str(row["Job ID"]))

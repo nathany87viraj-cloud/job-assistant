@@ -36,6 +36,8 @@ class Bridge:
         self.running = False
         self.quit_requested = False
         self._qid = 0
+        self.live_view = False                     # pictures of Chrome in the page (off: Chrome sits beside the chat)
+        self.screen = None                         # {w, h, x, y} of your screen, from the page
 
     # ---------------------------------------------------------------- messages
     def post(self, kind: str, text: str, **extra):
@@ -56,6 +58,8 @@ class Bridge:
 
     def grab_frame(self, force: bool = False):
         """Take a picture of the current tab (apply's thread only)."""
+        if not self.live_view:
+            return
         if not force and time.time() - self.last_frame < FRAME_EVERY:
             return
         self.last_frame = time.time()
@@ -121,6 +125,21 @@ class Bridge:
                 time.sleep(seconds)
         except Exception:
             time.sleep(seconds)
+
+    def arrange_chrome(self, page):
+        """Put the automated Chrome on the left two-thirds of the screen (the chat sits on the right third)."""
+        if not self.screen:
+            return
+        try:
+            sc = self.screen
+            cdp = self.ctx.new_cdp_session(page)
+            wid = cdp.send("Browser.getWindowForTarget")["windowId"]
+            cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {"windowState": "normal"}})
+            cdp.send("Browser.setWindowBounds", {"windowId": wid, "bounds": {
+                "left": int(sc["x"]), "top": int(sc["y"]), "width": int(sc["w"] * 2 / 3), "height": int(sc["h"])}})
+            cdp.detach()
+        except Exception:
+            pass
 
     # ---------------------------------------------------------------- questions
     def ask(self, text: str, choices: list[tuple[str, str]], free_text: bool = False) -> str:

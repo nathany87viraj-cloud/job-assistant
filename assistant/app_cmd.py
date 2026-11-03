@@ -25,6 +25,24 @@ PAGE = Path(__file__).with_name("app_page.html")
 HOST, PORT = "127.0.0.1", 8787
 
 
+BROWSERS = {"Google Chrome", "Safari", "Microsoft Edge", "Brave Browser"}
+
+
+def move_chat_window(app: str, sc: dict, bridge: Bridge):
+    """Move this chat page's browser window to the right third of the screen (done before Chrome opens,
+    so it can't grab the automated Chrome by mistake)."""
+    if app not in BROWSERS:
+        bridge.post("system", "Tip: drag this window to the right side of your screen — Chrome will open on the left.")
+        return
+    left = int(sc["x"] + sc["w"] * 2 / 3)
+    bounds = f'{{{left}, {int(sc["y"])}, {int(sc["x"] + sc["w"])}, {int(sc["y"] + sc["h"])}}}'
+    r = subprocess.run(["osascript", "-e", f'tell application "{app}" to set bounds of front window to {bounds}'],
+                       capture_output=True, text=True, timeout=10)
+    if r.returncode != 0:
+        bridge.post("system", "I couldn't move this window (macOS may ask you to allow it). "
+                              "Drag it to the right side — Chrome will open on the left.")
+
+
 def serve(open_browser: bool = True):
     token = secrets.token_urlsafe(24)
     bridge = Bridge()
@@ -107,6 +125,10 @@ def serve(open_browser: bool = True):
             if u.path == "/api/start":
                 if bridge.running:
                     return self._json({"ok": False, "error": "already running"})
+                sc = body.get("screen") or {}
+                if all(isinstance(sc.get(k), (int, float)) for k in ("w", "h", "x", "y")) and sc["w"] > 400:
+                    bridge.screen = sc
+                    move_chat_window(str(body.get("browser") or ""), sc, bridge)
                 th = threading.Thread(target=run_apply, args=(str(body.get("only") or "").strip(),), daemon=True)
                 state["thread"] = th
                 th.start()
