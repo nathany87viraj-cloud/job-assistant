@@ -22,6 +22,7 @@ def main():
 
     sub.add_parser("status", help="show pipeline and deadlines in the next 7 days")
     sub.add_parser("dashboard", help="update your private web dashboard on Vercel")
+    sub.add_parser("app", help="open the Apply page (live browser + chat) on this Mac")
     sub.add_parser("daily", help="once-a-day routine: run + inbox + To Do tab + Notes widget")
     sub.add_parser("todo", help="rebuild just the To Do tab and the Notes widget (quick)")
     dn = sub.add_parser("done", help="mark email to-do item(s) as done, e.g. ./jobs done 1,3")
@@ -80,6 +81,9 @@ def main():
                 inbox_apply([int(x) for x in a.apply.split(",") if x.strip()], picks)
             else:
                 scan(a.days)
+        elif a.cmd == "app":
+            from .app_cmd import serve
+            serve()
         elif a.cmd == "dashboard":
             from .dashboard_cmd import deploy
             deploy()

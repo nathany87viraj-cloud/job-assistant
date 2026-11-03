@@ -534,3 +534,15 @@ def test_feedback_surveys_are_not_actions():
     assert classify("Survey Distribution TA Candidate. How was your recent experience regarding Requisition R-094409? "
                     "On a scale of 0-10, how likely are you to recommend J&J") == "Received"
     assert classify("To complete the final step of your application, we invite you to submit the following survey") == "Action needed"
+
+
+def test_apply_page_turns_prompts_into_buttons():
+    from assistant.web_ui import choices_for
+    t, ch = choices_for("   Mark 'Workday | x' as created on the Accounts tab? [Y/n]: ")
+    assert t.endswith("Accounts tab?") and [v for _, v in ch] == ["y", "n"]
+    t, ch = choices_for("   Did you click Submit AND see the company's confirmation message?\n   Type  submitted ...: ")
+    assert ch[0][1] == "submitted"            # the 'yes' button sends the word apply expects
+    import re
+    assert re.fullmatch(r"\s*(submit(ted)?|yes|y)\s*\.?\s*", ch[0][1], re.I)
+    t, ch = choices_for("\n👉 Press Enter to close the Chrome window (finish anything you're doing in it first): ")
+    assert ch == [("Close Chrome", "")]

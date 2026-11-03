@@ -30,9 +30,17 @@ class QuitAll(Exception):
     pass
 
 
+# Set by the Apply page (./jobs app): questions go to its chat instead of the terminal.
+UI = None
+
+
 def safe_input(prompt: str, default: str = "") -> str:
     """input() that survives odd keys (e.g. Ctrl+Y then `fg`): re-attaches to the terminal and asks again."""
     import sys
+    if UI is not None:
+        from .web_ui import choices_for
+        text, choices = choices_for(prompt)
+        return UI.ask(text, choices)
     for _ in range(3):
         try:
             return input(prompt)
@@ -47,6 +55,16 @@ def safe_input(prompt: str, default: str = "") -> str:
 
 def ask(prompt: str) -> str:
     """Wait for you in the terminal. Enter = continue, s = skip this job, q = stop for today."""
+    if UI is not None:
+        go = "Start application" if "Ready to start" in prompt else "Done — continue" if "then press Enter" in prompt \
+            or "press Enter" in prompt else "Continue"
+        ans = UI.ask(prompt.replace("press Enter", "click below").replace("Press Enter", "Click below"),
+                     [(go, ""), ("Skip this job", "s"), ("Quit for today", "q")])
+        if ans == "q":
+            raise QuitAll()
+        if ans == "s":
+            raise SkipJob()
+        return ans
     ans = safe_input(f"\n👉 {prompt}\n   [Enter] continue · [s] skip this job · [q] quit: ").strip().lower()
     if ans == "q":
         raise QuitAll()
@@ -327,6 +345,12 @@ def fill_workday(page, answerer, files, tracker, company, account_key) -> FillRe
 def show_queue(rows: list[dict], accounts: dict):
     """The list shown every time apply starts: what's coming up, in order, and whether you have the account.
     One line per job, account mark first, so it still reads in a narrow terminal."""
+    if UI is not None:
+        UI.post("queue", f"{len(rows)} job(s) to apply for", jobs=[{
+            "company": re.sub(r"\s*\(.*", "", str(r["Company"])), "role": str(r["Role"]), "country": r["_tab"],
+            "account": "none" if not str(r.get("Account Key") or "").strip()
+            else "have" if accounts.get(str(r.get("Account Key")).strip()) else "create"} for r in rows])
+        return
     width = max(console.width, 40)
     need = {}
     console.print("[bold]Up next[/]  ([green]✓[/] have account · [red]✗[/] create first · [dim]–[/] none needed)")
@@ -409,6 +433,8 @@ def apply(only: str | None = None):
                 return
             raise
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
+        if UI is not None:
+            UI.ctx = ctx
         try:
             for i, row in enumerate(rows, 1):
                 found = load_application(str(row["Job ID"]))

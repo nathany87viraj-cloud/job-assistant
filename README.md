@@ -246,3 +246,18 @@ The code can live in a **private** GitHub repo. Your personal files never go the
 | "Tab 'USA' is missing column(s)…" | You renamed a header. Rename it back, or restore from `backups/` |
 | "⚠ Company: couldn't read board" | That company changed its job site. Fix its Board in `companies.csv` or set Active = No |
 | Too many / too few jobs | Adjust `settings.yaml` (see above) |
+
+
+## Apply page (live browser + chat)
+
+Prefer clicking to typing in the terminal? Double-click **Apply.command** (or run `./jobs app`).
+A page opens in your browser — on your Mac only, never on the internet:
+
+- **Left:** a live view of the Chrome tab I'm filling. Click to fix a field, scroll, click and type.
+- **Right:** a chat. I tell you what I filled and what needs you, with buttons:
+  *Continue · Skip this job · Quit for today · Yes/No · I submitted it*.
+- Type **"Only"** (e.g. `MUFG`) before *Start applying* to do just those jobs.
+
+Same rules as always: I never click Submit, never type passwords, never solve CAPTCHAs.
+Use the **real Chrome window** for sign-ins, passwords and CAPTCHAs — the live view refuses to type into
+password boxes. Keep the Terminal window that opened; closing it stops the page.
