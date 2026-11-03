@@ -147,8 +147,8 @@ def serve(open_browser: bool = True):
 
     srv = ThreadingHTTPServer((HOST, PORT), H)
     url = f"http://{HOST}:{PORT}/"
-    console.print(f"[bold]Apply page is running[/] (only on this Mac): {url}\n"
-                  "Keep this terminal open. Press Ctrl+C here to stop it.")
+    console.print(f"[bold]Apply page is running[/] (only on this Mac): {url}" +
+                  ("\nKeep this terminal open. Press Ctrl+C here to stop it." if open_browser else ""))
     if open_browser:
         subprocess.run(["open", url], check=False)
     try:
