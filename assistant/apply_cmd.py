@@ -494,3 +494,9 @@ def apply(only: str | None = None):
                 pass          # Chrome was already closed — that's fine
     console.rule("[bold]Done")
     console.print(f"{submitted} application(s) marked Submitted. Run ./jobs status to see your pipeline.")
+    if submitted:
+        try:                                      # refresh the private web dashboard
+            from .dashboard_cmd import deploy
+            deploy()
+        except Exception:
+            pass

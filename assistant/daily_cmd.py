@@ -271,3 +271,8 @@ def daily():
     else:
         notify("Job to-do", f"No job emails need action · {n['ready']} ready to apply")
     console.print("✓ To Do tab updated.")
+    try:                                          # private web dashboard (skipped quietly if Vercel isn't set up)
+        from .dashboard_cmd import deploy
+        deploy()
+    except Exception as e:
+        console.print(f"[yellow]Dashboard not updated: {e}[/]")
