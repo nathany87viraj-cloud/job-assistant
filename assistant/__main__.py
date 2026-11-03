@@ -21,6 +21,7 @@ def main():
     r.add_argument("--recheck", action="store_true", help="re-look at jobs previously skipped")
 
     sub.add_parser("status", help="show pipeline and deadlines in the next 7 days")
+    sub.add_parser("checklive", help="check queued postings are still open; update links and deadlines")
     sub.add_parser("dashboard", help="update your private web dashboard on Vercel")
     apl = sub.add_parser("app", help="open the Apply page on this Mac (chat docked inside Chrome)")
     apl.add_argument("--background", action="store_true", help="run quietly (used at login); don't open a page")
@@ -82,6 +83,9 @@ def main():
                 inbox_apply([int(x) for x in a.apply.split(",") if x.strip()], picks)
             else:
                 scan(a.days)
+        elif a.cmd == "checklive":
+            from .live_check import check_queue
+            check_queue()
         elif a.cmd == "app":
             from .app_cmd import serve
             serve(open_browser=not a.background)

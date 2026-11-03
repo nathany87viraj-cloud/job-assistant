@@ -249,6 +249,11 @@ def daily():
         pass
     except Exception as e:
         console.print(f"[red]run failed:[/] {e}")
+    try:                                           # drop closed postings, refresh links and deadlines
+        from .live_check import check_queue
+        check_queue(today)
+    except Exception as e:
+        console.print(f"[yellow]posting check skipped:[/] {e}")
     try:
         from .inbox_cmd import scan
         scan(days=3)
