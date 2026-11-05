@@ -24,3 +24,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
+design_mockups/
+demo_video/frames/
+demo_video/*.mp4
