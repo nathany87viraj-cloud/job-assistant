@@ -160,7 +160,7 @@ html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:
 <!-- 2. DASHBOARD -->
 <section class="scene dash" id="s2">
   <div class="dwrap">
-    <div class="dnav"><span class="brand">Alex's job search</span><span class="on" id="tHome"><u>Home</u></span><span id="tQueue">Queue</span><span>Applied</span><span>Discover</span><span>Accounts</span></div>
+    <div class="dnav"><span class="brand">Viraj's job search</span><span class="on" id="tHome"><u>Home</u></span><span id="tQueue">Queue</span><span>Applied</span><span>Discover</span><span>Accounts</span></div>
     <div id="homeView">
       <div class="hero">
         <div><div class="eb">Thursday · November 5</div><h1>Lock in.</h1><div class="cta" id="startBtn"><i>▶</i> Start applying</div></div>
@@ -233,16 +233,6 @@ html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:
   <div class="cap" id="c3">Chrome opens with the assistant <b>docked on the right</b> — it fills the form, you stay in control</div>
 </section>
 
-<!-- 4. COVER LETTER -->
-<section class="scene cl" id="s4">
-  <div class="post"><div class="eb">The job posting</div><h3>Regulatory Graduate Programme</h3>
-    <p>You'll <span class="hl">analyse data to spot risks in financial markets</span>, build clear evidence for decisions, and <span class="hl">explain findings to non-specialists</span>. We value <span class="hl">strong Excel skills</span> and curiosity about how markets work.</p></div>
-  <div class="letter"><div class="checkbadge">✓ Fact-checked against your profile</div>
-    <div class="who">Alex Morgan</div><div class="ct">alex.morgan@example.com</div>
-    <div id="lt"></div></div>
-  <div class="cap" id="c4">Every letter is <b>tailored to the posting</b> and uses <b>only facts from your profile</b> — nothing invented</div>
-</section>
-
 <!-- 5. SAFETY -->
 <section class="scene safe" id="s5">
   <div class="eb" style="font-size:22px">Built with guardrails</div><h2>You stay in control.</h2>
@@ -268,8 +258,8 @@ html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:
 
 <script>
 // ------------------------------------------------------------------ timeline (seconds)
-const SC = [["s0",0,4.5],["s1",4.5,12.5],["s2",12.5,27],["s3",27,58],["s4",58,67],["s5",67,73],["s6",73,78]];
-const DURATION = 78;
+const SC = [["s0",0,4.5],["s1",4.5,12.5],["s2",12.5,27],["s3",27,58],["s5",58,64],["s6",64,69]];
+const DURATION = 69;
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a=0, b=1) => Math.max(a, Math.min(b, x));
 const ease = (x) => { x = clamp(x); return x < .5 ? 2*x*x : 1 - Math.pow(-2*x + 2, 2) / 2; };
@@ -282,7 +272,7 @@ const QUEUE = [["Financial Conduct Authority","🇬🇧 Regulatory Graduate Prog
   ["Squarepoint","🇬🇧 Junior Commodities Fundamental Analyst","Rolling","ok"],["LSEG","🇬🇧 Graduate Programme · Data & Analytics","Jan 15","ok"]];
 $("qlist").innerHTML = QUEUE.map((q, i) => `<div class="job"><span class="i">${i+1}</span><div><b>${q[0]}</b><small>${q[1]} <span class="pill ${q[3]}">${q[3]==="ok"?"✓ account":"✗ create account"}</span></small></div><span class="tagd">${q[2]}</span><span class="go">▶ Apply</span></div>`).join("");
 
-const FORM = [["f1","Alex"],["f2","Morgan"],["f3","alex.morgan@example.com"],["f4","+1 (555) 010-2030"],["f5","100 College Ave"],["f6","Springfield"],["f7","No — would need a visa"],["f8",""],["f9","📎 Alex_Morgan_Resume.pdf"],["f10","📎 Alex_Morgan_Cover_Letter.pdf"]];
+const FORM = [["f1","Viraj"],["f2","Nathany"],["f3","viraj@example.com"],["f4","+1 (555) 010-2030"],["f5","100 College Ave"],["f6","Springfield"],["f7","No — would need a visa"],["f8",""],["f9","📎 Viraj_Nathany_Resume.pdf"],["f10","📎 Viraj_Nathany_Cover_Letter.pdf"]];
 const LETTER = "Dear Hiring Team,\n\nI'm applying for the Regulatory Graduate Programme because it centres on what I enjoy most: turning messy market data into evidence someone can act on.\n\nAs a business analyst intern at a commodities trading company, I cleaned more than 15,000 trade records and built Power BI dashboards that benchmarked every trade against market prices — showing which counterparties traded at a premium.\n\nTutoring 100+ students in Excel taught me to explain analysis to people who didn't build the model…";
 
 // chat script for the apply scene: [time, kind, text]
@@ -339,11 +329,10 @@ function render(t) {
     : t < 45 ? "It adds your <b>work history, education and skills</b> page by page"
     : "It stops before the end — <b>you review and click Submit</b>";
   // 4. letter typing
-  $("lt").innerHTML = typed(LETTER, t, 58.6, 70).replace(/\n/g, "<br>");
   // 5. safety cards
-  document.querySelectorAll("#s5 .card").forEach((c, i) => { const p = prog(t, 67.6 + i * .45, 68.1 + i * .45); c.style.opacity = p; c.style.transform = `translateY(${(1-p)*20}px)`; });
+  document.querySelectorAll("#s5 .card").forEach((c, i) => { const p = prog(t, 58.6 + i * .45, 59.1 + i * .45); c.style.opacity = p; c.style.transform = `translateY(${(1-p)*20}px)`; });
   // 6. end counter
-  $("endN").textContent = Math.round(186 * ease(prog(t, 73.4, 75.2)));
+  $("endN").textContent = Math.round(186 * ease(prog(t, 64.4, 66.2)));
   // cursor + click ripple (dashboard and apply scenes)
   const show = t >= 13 && t < 52.5;
   const [x, y] = cursorAt(t); $("cur").style.opacity = show ? 1 : 0; $("cur").style.left = x + "px"; $("cur").style.top = y + "px";
