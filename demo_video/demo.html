@@ -24,6 +24,7 @@ html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:
 .pills { display:flex; gap:16px; margin-top:44px; }
 .pills span { border:2px solid var(--ink); border-radius:999px; padding:12px 26px; font-size:26px; font-weight:600; }
 .note { position:absolute; bottom:40px; font-size:18px; color:var(--muted); }
+.disc { position:absolute; bottom:44px; left:50%; transform:translateX(-50%); width:1300px; font-size:21px; line-height:1.5; color:#5b544b; border-top:1.5px solid var(--line); padding-top:18px; }
 
 /* morning run */
 .term { background:#16130f; display:flex; align-items:center; justify-content:center; }
@@ -136,11 +137,9 @@ html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:
 
 <!-- 0. TITLE -->
 <section class="scene full" id="s0">
-  <div class="eyebrow">Built with Claude Code</div>
   <h1>Job Application<br>Assistant</h1>
   <div class="tag">Finds the roles. Writes the letters. Fills the forms. <b style="color:#1d1a16">You hit Submit.</b></div>
   <div class="pills"><span>🇺🇸 USA</span><span>🇬🇧 UK</span><span>🇸🇬 Singapore</span><span>🇮🇳 India</span><span>🇦🇪 UAE</span></div>
-  <div class="note">Demo with sample data — names and numbers are illustrative.</div>
 </section>
 
 <!-- 1. MORNING RUN -->
@@ -250,7 +249,7 @@ html, body { margin:0; width:1920px; height:1080px; overflow:hidden; background:
   <h1 style="font-size:150px"><span id="endN">0</span> applications</h1>
   <div class="tag">112 companies · 5 countries · one morning routine</div>
   <div class="pills"><span>Find</span><span>Score</span><span>Write</span><span>Fill</span><span>Track</span></div>
-  <div class="note">Built with Claude Code · demo uses sample data</div>
+  <div class="disc">Disclaimer: application counts and other figures in this demo are illustrative, and contact details are placeholders.</div>
 </section>
 
 <svg class="cursor" id="cur" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.4-7.6L20.5 11z" fill="#1d1a16" stroke="#fff" stroke-width="1.5"/></svg>

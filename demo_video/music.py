@@ -34,9 +34,13 @@ def env(n, a, d, s, r, length):
     rel = np.clip((t - length) / max(r, 1e-4), 0, 1)
     return e * (1 - rel)
 
+# where the intro / build / full / outro sections start (seconds) — pass 4 numbers to fit a different cut
+MARKS = [float(x) for x in sys.argv[3:6]] if len(sys.argv) > 5 else [4.5, 12.5, 64.0]
+
+
 def section(t):
     """0 = intro, 1 = build, 2 = full, 3 = outro — matches the video's scenes."""
-    return 0 if t < 4.5 else 1 if t < 12.5 else 2 if t < 64 else 3
+    return 0 if t < MARKS[0] else 1 if t < MARKS[1] else 2 if t < MARKS[2] else 3
 
 bar_i = 0
 t = 0.0
