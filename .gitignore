@@ -27,3 +27,4 @@ __pycache__/
 design_mockups/
 demo_video/frames/
 demo_video/*.mp4
+demo_video/*.m4a
