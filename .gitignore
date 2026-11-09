@@ -28,3 +28,10 @@ design_mockups/
 demo_video/frames/
 demo_video/*.mp4
 demo_video/*.m4a
+product_challenge/node_modules/
+product_challenge/.venv/
+product_challenge/*.pdf
+product_challenge/render/
+product_challenge/*.pptx
+product_challenge/img/
+product_challenge/package-lock.json
