@@ -37,6 +37,16 @@ pres.defineSlideMaster({
   ],
 });
 pres.defineSlideMaster({
+  title: "Light Title",
+  background: { color: C.background1 },
+  objects: [
+    { placeholder: { options: { name: "kicker", type: "body", x: M, y: 1.6, w: 8, h: 0.4, fontSize: 13, bold: true, color: C.accent2, charSpacing: 3, margin: 0, align: "left" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: M, y: 2.1, w: 11, h: 2.0, fontSize: 54, bold: true, color: C.text1, valign: "top", margin: 0, align: "left" }, text: "" } },
+    { placeholder: { options: { name: "body", type: "body", x: M, y: 4.3, w: 9.5, h: 1.2, fontSize: 20, color: C.text2, valign: "top", margin: 0, align: "left" }, text: "" } },
+    { placeholder: { options: { name: "byline", type: "body", x: M, y: 6.3, w: 9, h: 0.4, fontSize: 13, color: C.accent5, margin: 0, align: "left" }, text: "" } },
+  ],
+});
+pres.defineSlideMaster({
   title: "Content",
   background: { color: C.background1 },
   slideNumber: { x: W - M - 0.5, y: 6.95, w: 0.5, h: 0.3, fontSize: 10, color: C.accent5, align: "right" },
@@ -63,7 +73,7 @@ let SECTION = "";
 // ================================================================= 1. TITLE
 SECTION = "Opening"; pres.addSection({ title: SECTION });
 {
-  const s = pres.addSlide({ masterName: "Dark", sectionTitle: SECTION });
+  const s = pres.addSlide({ masterName: "Light Title", sectionTitle: SECTION });
   s.addText("PRODUCT CHALLENGE", { placeholder: "kicker" });
   s.addText("Job Application Assistant", { placeholder: "title" });
   s.addText("It finds the roles, writes the first draft and fills the forms. I review everything and press Submit.", { placeholder: "body" });
