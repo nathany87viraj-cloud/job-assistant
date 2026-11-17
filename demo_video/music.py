@@ -8,7 +8,7 @@ import numpy as np
 SR = 44100
 OUT = sys.argv[1]
 DUR = float(sys.argv[2]) if len(sys.argv) > 2 else 69.0
-BPM = 96
+BPM = float(__import__("os").environ.get("BPM", 96))   # tempo; e.g. BPM=84 for a slower feel
 BEAT = 60 / BPM
 BAR = 4 * BEAT
 N = int(DUR * SR)
